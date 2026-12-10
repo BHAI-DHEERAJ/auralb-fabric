@@ -351,12 +351,13 @@ public class ClickGuiScreen extends Screen {
             if (!setting.isVisible()) {
                 continue;
             }
-            y += drawSetting(context, setting, y, x, w, accent);
+            y += drawSetting(context, setting, y, x, w, mx, accent);
         }
         return y;
     }
 
-    private float drawSetting(DrawContext context, Setting<?> setting, float y, float x, float w, int accent) {
+    private float drawSetting(DrawContext context, Setting<?> setting, float y, float x, float w,
+                              float mx, int accent) {
         if (setting instanceof BoolSetting bool) {
             drawText(context, bool.getName(), x, y + 5, Theme.TEXT_DIM, false);
             float sw = 24;

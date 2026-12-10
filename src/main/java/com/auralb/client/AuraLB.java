@@ -55,7 +55,8 @@ public final class AuraLB implements ClientModInitializer {
         });
 
         WorldRenderEvents.LAST.register(moduleManager::onWorldRender);
-        HudRenderCallback.EVENT.register((context, tickDelta) -> moduleManager.onHudRender(context, tickDelta));
+        HudRenderCallback.EVENT.register((context, tickCounter) ->
+                moduleManager.onHudRender(context, tickCounter.getTickDelta(false)));
 
         LOGGER.info("{} {} loaded with {} modules", NAME, VERSION, moduleManager.getModules().size());
     }

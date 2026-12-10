@@ -140,7 +140,7 @@ public class AutoMine extends Module {
     }
 
     private void equipBestTool(BlockState state) {
-        int current = mc().player.getInventory().getSelectedSlot();
+        int current = mc().player.getInventory().selectedSlot;
         int best = current;
         float bestSpeed = speed(current, state);
         for (int slot = 0; slot < 9; slot++) {
@@ -151,8 +151,11 @@ public class AutoMine extends Module {
             }
         }
         if (best != current) {
-            mc().player.getInventory().setSelectedSlot(best);
-            mc().interactionManager.syncSelectedSlot();
+            mc().player.getInventory().selectedSlot = best;
+            if (mc().getNetworkHandler() != null) {
+                mc().getNetworkHandler().sendPacket(
+                        new net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket(best));
+            }
         }
     }
 
