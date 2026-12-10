@@ -84,7 +84,7 @@ public class Hud extends Module {
 
                 Render2D.rect(context, x + w - 2, y + 2, 1, h - 4, accent);
                 Render2D.roundedGradient(context, x, y, w, h, 3,
-                        ColorUtil.withAlpha(0xFF1A2030, (float) opacity.get()),
+                        ColorUtil.withAlpha(0xFF1A2030, opacity.get().floatValue()),
                         ColorUtil.withAlpha(0xFF11151E, (float) (opacity.get() * 0.9)));
                 context.drawText(mc().textRenderer, label, (int) (x + 12), (int) (y + 3),
                         0xFFF2F5FA, true);
