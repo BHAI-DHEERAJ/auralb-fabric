@@ -28,7 +28,7 @@ public class Freecam extends Module {
 
     public Freecam() {
         super("Freecam", "Fly the camera away from your body.", Category.RENDER);
-        setKeybind(org.lwjgl.glfw.GLFW.GLFW_KEY_F);
+        setKeybind(org.lwjgl.glfw.GLFW.GLFW_KEY_V);
     }
 
     public static Freecam active() {

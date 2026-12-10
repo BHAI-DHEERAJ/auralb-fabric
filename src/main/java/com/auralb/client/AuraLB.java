@@ -3,6 +3,7 @@ package com.auralb.client;
 import com.auralb.client.config.ConfigManager;
 import com.auralb.client.module.ModuleManager;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -53,6 +54,8 @@ public final class AuraLB implements ClientModInitializer {
             moduleManager.onTick();
             config.tick();
         });
+
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> config.save());
 
         WorldRenderEvents.LAST.register(moduleManager::onWorldRender);
         HudRenderCallback.EVENT.register((context, tickCounter) ->
