@@ -157,7 +157,7 @@ public class StorageESP extends Module {
             AABB bounds = new AABB(
                     entry.pos().getX(), entry.pos().getY(), entry.pos().getZ(),
                     entry.pos().getX() + 1.0, entry.pos().getY() + 1.0, entry.pos().getZ() + 1.0)
-                    .contract(0.02);
+                    .contract(0.02, 0.02, 0.02);
             int accent = color(entry.kind());
             if (boxes.get()) {
                 frame.outline(bounds, accent, 1.5f, true);

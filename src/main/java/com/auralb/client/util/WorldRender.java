@@ -1,13 +1,13 @@
 package com.auralb.client.util;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -42,8 +43,6 @@ import java.util.OptionalDouble;
  * (occluded by terrain) and one with depth testing disabled, for through-walls ESP.</p>
  */
 public final class WorldRender {
-
-    private static final float[] COLOR_MOD = {1f, 1f, 1f, 1f};
 
     private static RenderPipeline depthPipeline;
     private static RenderPipeline xrayPipeline;
@@ -162,6 +161,10 @@ public final class WorldRender {
         }
 
         /** Queues a HUD-projected world label (drawn in the HUD pass, so it is always readable). */
+        public void label(Vec3 position, Component text, int color, float scale, boolean background) {
+            HudText.add(position, text, color, scale, background);
+        }
+
         public void label(Vec3 position, String text, int color, float scale, boolean background) {
             HudText.add(position, text, color, scale, background);
         }
