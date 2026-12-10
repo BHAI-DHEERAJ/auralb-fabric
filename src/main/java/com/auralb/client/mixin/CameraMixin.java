@@ -28,7 +28,7 @@ public abstract class CameraMixin {
     private void auralb$applyFreecam(BlockView area, Entity focusedEntity, boolean thirdPerson,
                                      boolean inverseView, float tickDelta, CallbackInfo ci) {
         Freecam freecam = Freecam.active();
-        if (freecam == null || !freecam.isEnabled()) {
+        if (freecam == null || !freecam.isEnabled() || !freecam.hasCamera()) {
             return;
         }
         setPos(freecam.getCameraPosition());

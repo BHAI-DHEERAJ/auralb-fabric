@@ -108,8 +108,9 @@ public final class ConfigManager {
                 }
 
                 boolean enabled = entry.has("enabled") && entry.get("enabled").getAsBoolean();
-                // The GUI is a screen, not a persistent state.
-                if (enabled && !(module instanceof ClickGuiModule)) {
+                // GUI and camera detach are session state, not saved state.
+                if (enabled && !(module instanceof ClickGuiModule)
+                        && !(module instanceof com.auralb.client.module.modules.Freecam)) {
                     module.setEnabled(true);
                 }
             }

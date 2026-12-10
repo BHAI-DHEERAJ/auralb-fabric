@@ -22,7 +22,7 @@ import net.minecraft.util.math.Vec3d;
 public class AutoMine extends Module {
 
     private final NumberSetting range = add(new NumberSetting("Range", 4.5, 1.0, 6.0, 0.1));
-    private final NumberSetting delay = add(new NumberSetting("Delay", 120.0, 0.0, 500.0, 10.0, "ms"));
+    private final NumberSetting delay = add(new NumberSetting("Delay", 0.0, 0.0, 200.0, 5.0, "ms"));
     private final ModeSetting filter = add(new ModeSetting("Filter", "All", "All", "Ores", "Logs"));
     private final BoolSetting autoTool = add(new BoolSetting("Auto Tool", true));
     private final BoolSetting rotate = add(new BoolSetting("Rotate", true));
@@ -51,6 +51,10 @@ public class AutoMine extends Module {
             return;
         }
         if (mc().currentScreen != null || mc().player.isDead()) {
+            return;
+        }
+        // The crosshair belongs to the freecam, not the body.
+        if (com.auralb.client.module.modules.Freecam.isActive()) {
             return;
         }
 

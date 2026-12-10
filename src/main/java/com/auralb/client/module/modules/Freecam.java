@@ -51,6 +51,14 @@ public class Freecam extends Module {
         return mouseLook.get();
     }
 
+    public boolean hasCamera() {
+        return position != null;
+    }
+
+    public static boolean isActive() {
+        return active != null && active.isEnabled() && active.hasCamera();
+    }
+
     public boolean isFreezing() {
         return freezePlayer.get();
     }
@@ -74,8 +82,13 @@ public class Freecam extends Module {
 
     @Override
     public void onTick() {
-        if (mc().player == null || mc().world == null || position == null) {
+        if (mc().player == null || mc().world == null) {
             return;
+        }
+        if (position == null) {
+            position = mc().player.getEyePos();
+            yaw = mc().player.getYaw();
+            pitch = mc().player.getPitch();
         }
         if (mc().currentScreen != null) {
             return;

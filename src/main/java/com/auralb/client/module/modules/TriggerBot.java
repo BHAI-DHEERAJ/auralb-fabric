@@ -48,6 +48,10 @@ public class TriggerBot extends Module {
         if (mc().currentScreen != null || mc().player.isDead()) {
             return;
         }
+        // The crosshair belongs to the freecam, not the body.
+        if (com.auralb.client.module.modules.Freecam.isActive()) {
+            return;
+        }
         // 1.9+ combat: never swing before the cooldown bar is full.
         if (onlyReady.get() && mc().player.getAttackCooldownProgress(0f) < 0.92f) {
             return;

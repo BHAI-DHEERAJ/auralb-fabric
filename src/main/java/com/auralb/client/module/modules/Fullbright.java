@@ -25,9 +25,8 @@ public class Fullbright extends Module {
 
     @Override
     public void onDisable() {
-        if (mc().player != null && mode.is("Night Vision")) {
-            mc().player.removeStatusEffect(StatusEffects.NIGHT_VISION);
-        }
+        // The applied effect is short-lived; letting it run out avoids stripping a
+        // night vision potion the player actually drank.
         if (previousGamma >= 0 && mc().options != null) {
             mc().options.getGamma().setValue(previousGamma);
             previousGamma = -1;
