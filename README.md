@@ -17,6 +17,7 @@ one-line version switch for newer drops — see [Version](#version).
 | **Freecam** | Render | Detached mouse-look camera with WASD/Space/Shift flight and a leash distance. |
 | **Nametags** | Render | Distance-scaled plates with coloured health, distance and optional background. |
 | **Tracer** | Render | Lines from the crosshair to tracked entities. |
+| **HUD** | Client | Glass watermark, live module list, FPS and ping, scaled and dimmable. |
 | **ClickGUI** | Client | The glass interface itself. |
 
 ## ClickGUI
@@ -30,6 +31,7 @@ one-line version switch for newer drops — see [Version](#version).
 - Hover a module for its description.
 
 Default open key: **Right Shift**. `Esc` or Right Shift closes (the GUI does not pause the game).
+**V** toggles Freecam by default; every other module starts unbound. Right-click a row in the GUI to bind it.
 
 ## Build
 
@@ -63,9 +65,9 @@ fabric_version=0.114.0+1.21.4
 ```
 
 To retarget a newer Minecraft build, point `minecraft_version` / `yarn_mappings` / `fabric_version` at the
-matching published values and fix any compile drift. `1.26.3` does not exist as a public Minecraft release or
-Yarn mapping target, so the project ships against the newest stable API surface (1.21.4) and is retargetable in
-one edit once mappings exist.
+matching published values and fix any compile drift. `1.26.3` is not a published Minecraft release, loader target or Yarn mapping set, so
+this build pins the newest stable surface (`1.21.4`) and declares `>=1.21.4 <1.21.5` in `fabric.mod.json`.
+Retargeting is one edit in `gradle.properties` plus whatever the compiler asks for.
 
 ## Layout
 
@@ -89,5 +91,9 @@ src/main/java/com/auralb/client
 - All loops over world data are bounded by a configurable distance and a per-frame entity cap inherited from
   the client's entity list; chunk scans are cached and refreshed every 20 ticks.
 - Module failures are contained per-module so a bad tick never kills the client loop.
+- Freecam is driven by three small mixins (`Camera`, `Mouse`, `KeyboardInput`) declared with
+  `required: false` and `defaultRequire: 0`, so an unmapped injector degrades to "freecam does nothing"
+  instead of crashing the game.
+- Config saves on a 2s debounce and again on client shutdown.
 
 MIT licensed. Use it on servers where you are allowed to.
