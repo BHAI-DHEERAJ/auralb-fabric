@@ -17,6 +17,6 @@ public final class Entities {
         if (mc.level == null) {
             return Collections.emptyList();
         }
-        return (Iterable<Entity>) (Iterable<?>) mc.level.getEntities().getAll();
+        return (Iterable<Entity>) (Iterable<?>) mc.level.entitiesForRendering();
     }
 }
