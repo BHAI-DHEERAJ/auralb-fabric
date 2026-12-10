@@ -4,13 +4,15 @@ import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.NumberSetting;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Detaches the camera from the player. The camera position/rotation is applied by
- * {@code CameraMixin} at the tail of {@code Camera#update}, so vanilla never
- * overwrites it. Mouse deltas are consumed by {@code MouseMixin} while active.
+ * {@code CameraMixin} after vanilla has extracted the camera render state, so nothing
+ * overwrites it. Mouse deltas are consumed by {@code MouseMixin} while active, and player
+ * movement is zeroed by {@code ClientInputMixin}.
  */
 public class Freecam extends Module {
 
@@ -22,21 +24,21 @@ public class Freecam extends Module {
     private final BoolSetting vertical = add(new BoolSetting("Vertical", true));
     private final BoolSetting freezePlayer = add(new BoolSetting("Freeze Player", true));
 
-    private Vec3d position;
+    private Vec3 position;
     private float yaw;
     private float pitch;
 
     public Freecam() {
         super("Freecam", "Fly the camera away from your body.", Category.RENDER);
-        setKeybind(org.lwjgl.glfw.GLFW.GLFW_KEY_V);
+        setKeybind(InputConstants.KEY_V);
     }
 
     public static Freecam active() {
         return active;
     }
 
-    public Vec3d getCameraPosition() {
-        return position == null ? Vec3d.ZERO : position;
+    public Vec3 getCameraPosition() {
+        return position == null ? Vec3.ZERO : position;
     }
 
     public float getYaw() {
@@ -69,9 +71,9 @@ public class Freecam extends Module {
         if (mc().player == null) {
             return;
         }
-        position = mc().player.getEyePos();
-        yaw = mc().player.getYaw();
-        pitch = mc().player.getPitch();
+        position = mc().player.getEyePosition();
+        yaw = mc().player.getYRot();
+        pitch = mc().player.getXRot();
     }
 
     @Override
@@ -82,56 +84,56 @@ public class Freecam extends Module {
 
     @Override
     public void onTick() {
-        if (mc().player == null || mc().world == null) {
+        if (mc().player == null || mc().level == null) {
             return;
         }
         if (position == null) {
-            position = mc().player.getEyePos();
-            yaw = mc().player.getYaw();
-            pitch = mc().player.getPitch();
+            position = mc().player.getEyePosition();
+            yaw = mc().player.getYRot();
+            pitch = mc().player.getXRot();
         }
-        if (mc().currentScreen != null) {
+        if (mc().gui.screen() != null) {
             return;
         }
 
-        Vec3d forward = Vec3d.fromPolar(pitch, yaw);
-        Vec3d right = Vec3d.fromPolar(0f, yaw + 90f);
-        Vec3d delta = Vec3d.ZERO;
+        Vec3 forward = Vec3.directionFromRotation(pitch, yaw);
+        Vec3 right = Vec3.directionFromRotation(0f, yaw + 90f);
+        Vec3 delta = Vec3.ZERO;
 
-        if (mc().options.forwardKey.isPressed()) {
+        if (mc().options.keyUp.isDown()) {
             delta = delta.add(forward);
         }
-        if (mc().options.backKey.isPressed()) {
+        if (mc().options.keyDown.isDown()) {
             delta = delta.subtract(forward);
         }
-        if (mc().options.leftKey.isPressed()) {
+        if (mc().options.keyLeft.isDown()) {
             delta = delta.subtract(right);
         }
-        if (mc().options.rightKey.isPressed()) {
+        if (mc().options.keyRight.isDown()) {
             delta = delta.add(right);
         }
         if (vertical.get()) {
-            if (mc().options.jumpKey.isPressed()) {
+            if (mc().options.keyJump.isDown()) {
                 delta = delta.add(0, 1, 0);
             }
-            if (mc().options.sneakKey.isPressed()) {
+            if (mc().options.keyShift.isDown()) {
                 delta = delta.add(0, -1, 0);
             }
         }
 
         double step = speed.get() * 0.32;
-        if (mc().options.sprintKey.isPressed()) {
+        if (mc().options.keySprint.isDown()) {
             step *= 2.4;
         }
-        if (delta.lengthSquared() > 1.0E-6) {
-            position = position.add(delta.normalize().multiply(step));
+        if (delta.lengthSqr() > 1.0E-6) {
+            position = position.add(delta.normalize().scale(step));
         }
 
-        Vec3d origin = mc().player.getEyePos();
+        Vec3 origin = mc().player.getEyePosition();
         double max = maxDistance.get();
-        Vec3d offset = position.subtract(origin);
-        if (offset.lengthSquared() > max * max) {
-            position = origin.add(offset.normalize().multiply(max));
+        Vec3 offset = position.subtract(origin);
+        if (offset.lengthSqr() > max * max) {
+            position = origin.add(offset.normalize().scale(max));
         }
     }
 
@@ -140,9 +142,9 @@ public class Freecam extends Module {
         if (!mouseLook.get()) {
             return;
         }
-        double sensitivity = mc().options.getMouseSensitivity().getValue() * 0.6 + 0.2;
+        double sensitivity = mc().options.sensitivity().get() * 0.6 + 0.2;
         yaw += (float) (deltaX * sensitivity * 0.15);
-        pitch = MathHelper.clamp(pitch - (float) (deltaY * sensitivity * 0.15), -90f, 90f);
-        yaw = MathHelper.wrapDegrees(yaw);
+        pitch = Mth.clamp(pitch - (float) (deltaY * sensitivity * 0.15), -90f, 90f);
+        yaw = Mth.wrapDegrees(yaw);
     }
 }

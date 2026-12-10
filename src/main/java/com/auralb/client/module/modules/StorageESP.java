@@ -6,31 +6,25 @@ import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.ColorSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.util.ColorUtil;
-import com.auralb.client.util.TextRender;
-import com.auralb.client.util.WorldRenderUtil;
-import net.minecraft.block.entity.AbstractFurnaceBlockEntity;
-import net.minecraft.block.entity.BarrelBlockEntity;
-import net.minecraft.block.entity.BeaconBlockEntity;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.BrewingStandBlockEntity;
-import net.minecraft.block.entity.ChestBlockEntity;
-import net.minecraft.block.entity.DispenserBlockEntity;
-import net.minecraft.block.entity.EnderChestBlockEntity;
-import net.minecraft.block.entity.HopperBlockEntity;
-import net.minecraft.block.entity.MobSpawnerBlockEntity;
-import net.minecraft.block.entity.ShulkerBoxBlockEntity;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.chunk.WorldChunk;
+import com.auralb.client.util.WorldRender;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.BeaconBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.DispenserBlockEntity;
+import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public class StorageESP extends Module {
 
@@ -68,7 +62,7 @@ public class StorageESP extends Module {
 
     @Override
     public void onTick() {
-        if (mc().world == null || mc().player == null) {
+        if (mc().level == null || mc().player == null) {
             entries.clear();
             return;
         }
@@ -80,27 +74,32 @@ public class StorageESP extends Module {
 
     private void scan() {
         entries.clear();
-        if (mc().world == null || mc().player == null) {
+        if (mc().level == null || mc().player == null) {
             return;
         }
         double max = maxDistance.get();
         int radius = (int) Math.ceil(max / 16.0) + 1;
-        ChunkPos center = mc().player.getChunkPos();
+        BlockPos center = mc().player.blockPosition();
+        int centerChunkX = center.getX() >> 4;
+        int centerChunkZ = center.getZ() >> 4;
 
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
-                WorldChunk chunk = mc().world.getChunk(center.x + dx, center.z + dz);
+                LevelChunk chunk = mc().level.getChunkSource().getChunk(centerChunkX + dx, centerChunkZ + dz, false);
                 if (chunk == null) {
                     continue;
                 }
-                for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
-                    BlockPos pos = entry.getKey();
-                    if (mc().player.getPos().squaredDistanceTo(Vec3d.ofCenter(pos)) > max * max) {
+                for (Object key : chunk.getBlockEntities().keySet()) {
+                    Object value = chunk.getBlockEntities().get(key);
+                    if (!(key instanceof BlockPos pos) || !(value instanceof BlockEntity blockEntity)) {
                         continue;
                     }
-                    Kind kind = classify(entry.getValue());
+                    if (mc().player.position().distanceToSqr(Vec3.atCenterOf(pos)) > max * max) {
+                        continue;
+                    }
+                    Kind kind = classify(blockEntity);
                     if (kind != null && enabled(kind)) {
-                        entries.add(new Entry(pos.toImmutable(), kind));
+                        entries.add(new Entry(pos.immutable(), kind));
                     }
                 }
             }
@@ -118,7 +117,7 @@ public class StorageESP extends Module {
         if (blockEntity instanceof AbstractFurnaceBlockEntity) {
             return Kind.FURNACE;
         }
-        if (blockEntity instanceof MobSpawnerBlockEntity) {
+        if (blockEntity instanceof SpawnerBlockEntity) {
             return Kind.SPAWNER;
         }
         if (blockEntity instanceof HopperBlockEntity || blockEntity instanceof DispenserBlockEntity
@@ -149,33 +148,30 @@ public class StorageESP extends Module {
     }
 
     @Override
-    public void onWorldRender(WorldRenderContext context) {
+    public void onWorldRender(WorldRender.Frame frame) {
         if (entries.isEmpty()) {
             return;
         }
-        Vec3d camera = context.camera().getPos();
-        MatrixStack matrices = context.matrixStack();
-        matrices.push();
-        matrices.translate(-camera.x, -camera.y, -camera.z);
 
         for (Entry entry : entries) {
-            Box bounds = new Box(entry.pos()).contract(0.02);
+            AABB bounds = new AABB(
+                    entry.pos().getX(), entry.pos().getY(), entry.pos().getZ(),
+                    entry.pos().getX() + 1.0, entry.pos().getY() + 1.0, entry.pos().getZ() + 1.0)
+                    .contract(0.02);
             int accent = color(entry.kind());
             if (boxes.get()) {
-                WorldRenderUtil.outline(matrices, bounds, accent, 1.5f);
+                frame.outline(bounds, accent, 1.5f, true);
             }
             if (fill.get()) {
-                WorldRenderUtil.fill(matrices, bounds, ColorUtil.withAlpha(accent, 0.18f));
+                frame.fill(bounds, ColorUtil.withAlpha(accent, 0.18f), true);
             }
         }
-
-        matrices.pop();
 
         if (labels.get()) {
             double labelRange = Math.min(40.0, maxDistance.get());
             for (Entry entry : entries) {
-                if (mc().player != null && mc().player.getPos()
-                        .squaredDistanceTo(Vec3d.ofCenter(entry.pos())) > labelRange * labelRange) {
+                if (mc().player != null && mc().player.position()
+                        .distanceToSqr(Vec3.atCenterOf(entry.pos())) > labelRange * labelRange) {
                     continue;
                 }
                 String name = switch (entry.kind()) {
@@ -185,9 +181,8 @@ public class StorageESP extends Module {
                     case SPAWNER -> "Spawner";
                     case OTHER -> "Container";
                 };
-                TextRender.billboard(matrices, context.camera(),
-                        Vec3d.ofCenter(entry.pos()).add(0, 0.9, 0),
-                        Text.literal(name), color(entry.kind()), 1.0f, true);
+                frame.label(Vec3.atCenterOf(entry.pos()).add(0, 0.9, 0),
+                        name, color(entry.kind()), 1.0f, true);
             }
         }
     }

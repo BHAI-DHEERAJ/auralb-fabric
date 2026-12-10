@@ -10,11 +10,13 @@ import com.auralb.client.module.modules.Nametags;
 import com.auralb.client.module.modules.StorageESP;
 import com.auralb.client.module.modules.Tracer;
 import com.auralb.client.module.modules.TriggerBot;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.util.InputUtil;
-import org.lwjgl.glfw.GLFW;
+import com.auralb.client.util.HudText;
+import com.auralb.client.util.WorldRender;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -78,30 +80,27 @@ public final class ModuleManager {
     }
 
     public void onTick() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
 
-        if (mc.getWindow() != null) {
-            long handle = mc.getWindow().getHandle();
-            for (Module module : modules) {
-                int key = module.getKeybind();
-                if (key == GLFW.GLFW_KEY_UNKNOWN) {
-                    continue;
+        for (Module module : modules) {
+            int key = module.getKeybind();
+            if (key == Module.UNBOUND) {
+                continue;
+            }
+            boolean down = InputConstants.isKeyDown(key);
+            if (down && !heldKeys.contains(key)) {
+                if (mc.gui.screen() == null) {
+                    module.toggle();
                 }
-                boolean down = InputUtil.isKeyPressed(handle, key);
-                if (down && !heldKeys.contains(key)) {
-                    if (mc.currentScreen == null) {
-                        module.toggle();
-                    }
-                }
-                if (down) {
-                    heldKeys.add(key);
-                } else {
-                    heldKeys.remove(key);
-                }
+            }
+            if (down) {
+                heldKeys.add(key);
+            } else {
+                heldKeys.remove(key);
             }
         }
 
-        if (mc.player == null || mc.world == null) {
+        if (mc.player == null || mc.level == null) {
             return;
         }
         for (Module module : modules) {
@@ -115,27 +114,34 @@ public final class ModuleManager {
         }
     }
 
-    public void onWorldRender(WorldRenderContext context) {
+    public void onWorldRender(LevelRenderContext context) {
+        WorldRender.Frame frame = WorldRender.begin(context);
         for (Module module : modules) {
             if (!module.isEnabled()) {
                 continue;
             }
             try {
-                module.onWorldRender(context);
+                module.onWorldRender(frame);
             } catch (Throwable ignored) {
             }
         }
+        frame.flush();
     }
 
-    public void onHudRender(DrawContext context, float tickDelta) {
+    public void onHudRender(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+        float tickDelta = delta.getGameTimeDeltaPartialTick(false);
         for (Module module : modules) {
             if (!module.isEnabled()) {
                 continue;
             }
             try {
-                module.onHudRender(context, tickDelta);
+                module.onHudRender(graphics, tickDelta);
             } catch (Throwable ignored) {
             }
+        }
+        try {
+            HudText.render(graphics);
+        } catch (Throwable ignored) {
         }
     }
 

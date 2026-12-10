@@ -2,10 +2,10 @@
   "required": false,
   "minVersion": "0.8",
   "package": "com.auralb.client.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "client": [
     "CameraMixin",
-    "KeyboardInputMixin",
+    "ClientInputMixin",
     "MouseMixin"
   ],
   "injectors": {

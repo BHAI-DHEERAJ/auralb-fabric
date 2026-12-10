@@ -6,17 +6,13 @@ import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.ColorSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.util.ColorUtil;
-import com.auralb.client.util.TextRender;
-import com.auralb.client.util.WorldRenderUtil;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
+import com.auralb.client.util.Entities;
+import com.auralb.client.util.WorldRender;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 
 import java.util.Locale;
 
@@ -40,87 +36,60 @@ public class ESP extends Module {
     }
 
     @Override
-    public void onWorldRender(WorldRenderContext context) {
-        if (mc().world == null || mc().player == null) {
+    public void onWorldRender(WorldRender.Frame frame) {
+        if (mc().level == null || mc().player == null) {
             return;
         }
 
-        Vec3d camera = context.camera().getPos();
-        MatrixStack matrices = context.matrixStack();
         double max = maxDistance.get();
+        boolean throughWalls = outlineInside.get();
 
-        matrices.push();
-        matrices.translate(-camera.x, -camera.y, -camera.z);
-
-        for (Entity entity : mc().world.getEntities()) {
+        for (Entity entity : Entities.all()) {
             if (!(entity instanceof LivingEntity living) || entity == mc().player) {
                 continue;
             }
-            if (mc().player.distanceTo(entity) > max) {
-                continue;
-            }
-            if (!matches(entity)) {
+            if (mc().player.distanceTo(entity) > max || !matches(entity)) {
                 continue;
             }
 
-            int accent = entity instanceof PlayerEntity ? playerColor.getArgb() : mobColor.getArgb();
-            Box bounds = entity.getBoundingBox().expand(0.05);
+            int accent = entity instanceof Player ? playerColor.getArgb() : mobColor.getArgb();
+            AABB bounds = entity.getBoundingBox().inflate(0.05);
 
-            if (outlineInside.get()) {
-                if (box.get()) {
-                    WorldRenderUtil.outline(matrices, bounds, accent, width.getFloat());
-                }
-                if (fill.get()) {
-                    int fillValue = ColorUtil.withAlpha(fillColor.getArgb(),
-                            ColorUtil.alpha(fillColor.getArgb()) / 255f);
-                    WorldRenderUtil.fill(matrices, bounds, fillValue);
-                }
-            } else {
-                // Hidden outlines still need a depth-tested pass; draw thinner and dimmer.
-                if (box.get()) {
-                    WorldRenderUtil.outline(matrices, bounds, ColorUtil.multiplyAlpha(accent, 0.55f),
-                            Math.max(0.6f, width.getFloat() - 0.6f));
-                }
+            if (box.get()) {
+                frame.outline(bounds, throughWalls ? accent : ColorUtil.multiplyAlpha(accent, 0.55f),
+                        throughWalls ? width.getFloat() : Math.max(0.6f, width.getFloat() - 0.6f),
+                        throughWalls);
+            }
+            if (fill.get()) {
+                frame.fill(bounds, fillColor.getArgb(), throughWalls);
             }
 
             if (healthBar.get()) {
                 float ratio = Math.max(0f, Math.min(1f, living.getHealth() / Math.max(1f, living.getMaxHealth())));
-                float height = (float) bounds.getLengthY() * ratio;
-                Box bar = new Box(
+                double height = bounds.getYsize() * ratio;
+                AABB bar = new AABB(
                         bounds.maxX + 0.04, bounds.minY, bounds.minZ + 0.02,
                         bounds.maxX + 0.10, bounds.minY + height, bounds.maxZ - 0.02);
                 int barColor = ColorUtil.argb(220,
                         255 - (int) (ratio * 165f),
                         (int) (70 + ratio * 160f),
                         90);
-                WorldRenderUtil.fill(matrices, bar, barColor);
+                frame.fill(bar, barColor, throughWalls);
             }
-        }
 
-        matrices.pop();
-
-        if (names.get()) {
-            for (Entity entity : mc().world.getEntities()) {
-                if (!(entity instanceof LivingEntity living) || entity == mc().player) {
-                    continue;
-                }
-                if (mc().player.distanceTo(entity) > max || !matches(entity)) {
-                    continue;
-                }
-                int accent = entity instanceof PlayerEntity ? playerColor.getArgb() : mobColor.getArgb();
-                String label = String.format(Locale.ROOT, "%s  %.1f", living.getName().getString(),
-                        mc().player.distanceTo(entity));
-                TextRender.billboard(matrices, context.camera(),
-                        entity.getPos().add(0, entity.getHeight() + 0.45, 0),
-                        Text.literal(label), accent, 1.1f, true);
+            if (names.get()) {
+                String label = String.format(Locale.ROOT, "%s  %.1f",
+                        living.getName().getString(), mc().player.distanceTo(entity));
+                frame.label(entity.position().add(0, entity.getBbHeight() + 0.45, 0),
+                        label, accent, 1.1f, true);
             }
         }
     }
 
     private boolean matches(Entity entity) {
-        if (entity instanceof PlayerEntity) {
+        if (entity instanceof Player) {
             return players.get();
         }
-        return mobs.get() && entity instanceof MobEntity;
+        return mobs.get() && entity instanceof Mob;
     }
 }

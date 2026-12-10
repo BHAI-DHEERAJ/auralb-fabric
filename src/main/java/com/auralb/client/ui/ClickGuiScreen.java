@@ -12,11 +12,14 @@ import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.setting.Setting;
 import com.auralb.client.util.Anim;
 import com.auralb.client.util.ColorUtil;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -52,11 +55,12 @@ public class ClickGuiScreen extends Screen {
     private Module bindingModule;
     private String search = "";
     private boolean searchFocused;
+    private boolean lastSearchFocused;
 
     private Module hoveredModule;
 
     public ClickGuiScreen(ClickGuiModule config) {
-        super(Text.literal("AuraLB"));
+        super(Component.literal("AuraLB"));
         this.config = config;
         this.moduleManager = AuraLB.get().getModuleManager();
         for (Category category : Category.values()) {
@@ -101,24 +105,33 @@ public class ClickGuiScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        if (config.getDim() > 0.005) {
+            graphics.fill(0, 0, width, height,
+                    ColorUtil.withAlpha(0xFF000000, (float) config.getDim()));
+        }
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         scale = config.getScaleValue();
         vw = width / scale;
         vh = height / scale;
         float mx = mouseX / scale;
         float my = mouseY / scale;
 
-        if (config.getDim() > 0.005) {
-            context.fill(0, 0, width, height, ColorUtil.withAlpha(0xFF000000, (float) config.getDim()));
+        if (searchFocused != lastSearchFocused) {
+            Minecraft.getInstance().onTextInputFocusChange(this, searchFocused);
+            lastSearchFocused = searchFocused;
         }
 
-        context.getMatrices().push();
-        context.getMatrices().scale(scale, scale, 1f);
+        graphics.pose().pushMatrix();
+        graphics.pose().scale(scale, scale);
 
         zones.clear();
         hoveredModule = null;
 
-        drawTopBar(context, mx, my);
+        drawTopBar(graphics, mx, my);
 
         for (Panel panel : panels) {
             if (config.isAnimated()) {
@@ -126,21 +139,21 @@ public class ClickGuiScreen extends Screen {
             } else {
                 panel.anim.snap(1f);
             }
-            drawPanel(context, panel, mx, my);
+            drawPanel(graphics, panel, mx, my);
         }
 
-        drawFooter(context);
+        drawFooter(graphics);
 
         if (config.showDescriptions() && hoveredModule != null) {
-            drawTooltip(context, hoveredModule, mx, my);
+            drawTooltip(graphics, hoveredModule, mx, my);
         }
 
-        context.getMatrices().pop();
+        graphics.pose().popMatrix();
     }
 
     // ------------------------------------------------------------------ top bar
 
-    private void drawTopBar(DrawContext context, float mx, float my) {
+    private void drawTopBar(GuiGraphicsExtractor graphics, float mx, float my) {
         int accent = config.getAccent();
         int accent2 = config.getAccentSecondary();
 
@@ -149,12 +162,12 @@ public class ClickGuiScreen extends Screen {
         float x = (vw - barW) / 2f;
         float y = 18f;
 
-        Render2D.shadow(context, x, y, barW, barH, 12, Theme.SHADOW, 6);
-        Render2D.roundedRect(context, x, y, barW, barH, 12, glass(0xFF161B26));
-        Render2D.outline(context, x, y, barW, barH, 12, 1, Theme.BORDER);
+        Render2D.shadow(graphics, x, y, barW, barH, 12, Theme.SHADOW, 6);
+        Render2D.roundedRect(graphics, x, y, barW, barH, 12, glass(0xFF161B26));
+        Render2D.outline(graphics, x, y, barW, barH, 12, 1, Theme.BORDER);
 
-        drawText(context, "AuraLB", x + 14, y + 10, accent, true);
-        float titleW = textRenderer.getWidth("AuraLB");
+        drawText(graphics, "AuraLB", x + 14, y + 10, accent, true);
+        float titleW = font.width("AuraLB");
 
         int enabled = 0;
         for (Module module : moduleManager.getModules()) {
@@ -163,55 +176,55 @@ public class ClickGuiScreen extends Screen {
             }
         }
         String counter = enabled + " / " + moduleManager.getModules().size();
-        drawText(context, counter, x + 20 + titleW, y + 11, Theme.TEXT_MUTED, false);
+        drawText(graphics, counter, x + 20 + titleW, y + 11, Theme.TEXT_MUTED, false);
 
         // search field
         float sx = x + barW - 154;
         float sy = y + 6;
         float sw = 142;
         float sh = 18;
-        Render2D.roundedRect(context, sx, sy, sw, sh, 9,
+        Render2D.roundedRect(graphics, sx, sy, sw, sh, 9,
                 searchFocused ? glass(0xFF232C3D) : Theme.SURFACE);
         boolean hover = inside(mx, my, sx, sy, sw, sh);
         if (hover || searchFocused) {
-            Render2D.outline(context, sx, sy, sw, sh, 9, 1, ColorUtil.multiplyAlpha(accent, 0.7f));
+            Render2D.outline(graphics, sx, sy, sw, sh, 9, 1, ColorUtil.multiplyAlpha(accent, 0.7f));
         }
         String shown = search.isEmpty() ? "Search..." : search;
         int textColor = search.isEmpty() ? Theme.TEXT_MUTED : Theme.TEXT;
-        drawText(context, trim(shown, sw - 10), sx + 8, sy + 5, textColor, false);
+        drawText(graphics, trim(shown, sw - 10), sx + 8, sy + 5, textColor, false);
         if (searchFocused && (System.currentTimeMillis() / 500) % 2 == 0) {
-            float caret = sx + 8 + textRenderer.getWidth(trim(shown, sw - 10));
-            Render2D.rect(context, caret + 1, sy + 4, 1, 10, accent);
+            float caret = sx + 8 + font.width(trim(shown, sw - 10));
+            Render2D.rect(graphics, caret + 1, sy + 4, 1, 10, accent);
         }
 
         zones.add(new Zone(sx, sy, sw, sh, button -> searchFocused = true));
 
-        Render2D.gradientLine(context, x + 12, y + barH - 1, barW - 24, accent, accent2);
+        Render2D.gradientLine(graphics, x + 12, y + barH - 1, barW - 24, accent, accent2);
     }
 
-    private void drawFooter(DrawContext context) {
+    private void drawFooter(GuiGraphicsExtractor graphics) {
         String hint = "drag headers  ·  scroll lists  ·  right-click a row to bind  ·  RSHIFT close";
-        drawCentered(context, hint, vw / 2f, vh - 22, Theme.TEXT_MUTED, false);
+        drawCentered(graphics, hint, vw / 2f, vh - 22, Theme.TEXT_MUTED, false);
     }
 
-    private void drawTooltip(DrawContext context, Module module, float mx, float my) {
+    private void drawTooltip(GuiGraphicsExtractor graphics, Module module, float mx, float my) {
         String text = module.getDescription();
         if (text == null || text.isEmpty()) {
             return;
         }
-        float w = textRenderer.getWidth(text) + 16;
+        float w = font.width(text) + 16;
         float h = 18;
         float x = Math.min(mx + 12, vw - w - 4);
         float y = Math.min(my + 12, vh - h - 4);
-        Render2D.shadow(context, x, y, w, h, 6, Theme.SHADOW, 4);
-        Render2D.roundedRect(context, x, y, w, h, 6, glass(0xFF11151D));
-        Render2D.outline(context, x, y, w, h, 6, 1, Theme.BORDER);
-        drawText(context, text, x + 8, y + 5, Theme.TEXT, false);
+        Render2D.shadow(graphics, x, y, w, h, 6, Theme.SHADOW, 4);
+        Render2D.roundedRect(graphics, x, y, w, h, 6, glass(0xFF11151D));
+        Render2D.outline(graphics, x, y, w, h, 6, 1, Theme.BORDER);
+        drawText(graphics, text, x + 8, y + 5, Theme.TEXT, false);
     }
 
     // ------------------------------------------------------------------- panels
 
-    private void drawPanel(DrawContext context, Panel panel, float mx, float my) {
+    private void drawPanel(GuiGraphicsExtractor graphics, Panel panel, float mx, float my) {
         if (panel.anim.get() <= 0.01f) {
             return;
         }
@@ -225,23 +238,23 @@ public class ClickGuiScreen extends Screen {
         int accent = config.getAccent();
         int accent2 = config.getAccentSecondary();
 
-        Render2D.shadow(context, panel.x, panel.y, pw, panelHeight, radius, Theme.SHADOW, 7);
-        Render2D.roundedGradient(context, panel.x, panel.y, pw, panelHeight, radius,
+        Render2D.shadow(graphics, panel.x, panel.y, pw, panelHeight, radius, Theme.SHADOW, 7);
+        Render2D.roundedGradient(graphics, panel.x, panel.y, pw, panelHeight, radius,
                 glass(Theme.GLASS_TOP), glass(Theme.GLASS_BOTTOM));
-        Render2D.outline(context, panel.x, panel.y, pw, panelHeight, radius, 1, Theme.BORDER);
-        Render2D.gradientLine(context, panel.x + 10, panel.y + HEADER_H - 1, pw - 20,
+        Render2D.outline(graphics, panel.x, panel.y, pw, panelHeight, radius, 1, Theme.BORDER);
+        Render2D.gradientLine(graphics, panel.x + 10, panel.y + HEADER_H - 1, pw - 20,
                 ColorUtil.withAlpha(accent, 0.55f), ColorUtil.withAlpha(accent2, 0.25f));
 
         // header
-        drawText(context, panel.category.getLabel(), panel.x + 12, panel.y + 11,
+        drawText(graphics, panel.category.getLabel(), panel.x + 12, panel.y + 11,
                 panel.collapsed ? Theme.TEXT_DIM : Theme.TEXT, true);
-        drawText(context, String.valueOf(list.size()), panel.x + 12 + textRenderer.getWidth(panel.category.getLabel()) + 6,
+        drawText(graphics, String.valueOf(list.size()), panel.x + 12 + font.width(panel.category.getLabel()) + 6,
                 panel.y + 12, Theme.TEXT_MUTED, false);
 
         // collapse chevron
         float chevX = panel.x + pw - 20;
         float chevY = panel.y + 13;
-        drawChevron(context, chevX, chevY, !panel.collapsed, Theme.TEXT_DIM);
+        drawChevron(graphics, chevX, chevY, !panel.collapsed, Theme.TEXT_DIM);
 
         zones.add(new Zone(panel.x, panel.y, pw, HEADER_H, button -> {
             if (button == 0) {
@@ -264,29 +277,29 @@ public class ClickGuiScreen extends Screen {
         float maxScroll = Math.max(0f, contentHeight - viewHeight);
         panel.scroll = Math.max(0f, Math.min(panel.scroll, maxScroll));
 
-        Render2D.enableScissor(context, panel.x * scale, viewTop * scale, pw * scale, viewHeight * scale);
+        Render2D.enableScissor(graphics, panel.x, viewTop, pw, viewHeight);
         float y = viewTop - panel.scroll + PAD;
         float viewBottom = viewTop + viewHeight;
         for (Module module : list) {
             if (!module.isVisible()) {
                 continue;
             }
-            y = drawModuleRow(context, panel, module, y, pw, mx, my, accent, viewTop, viewBottom);
+            y = drawModuleRow(graphics, panel, module, y, pw, mx, my, accent, viewTop, viewBottom);
         }
-        Render2D.disableScissor(context);
+        Render2D.disableScissor(graphics);
 
         if (maxScroll > 0.5f) {
             float trackH = viewHeight - 8;
             float thumbH = Math.max(14f, trackH * (viewHeight / contentHeight));
             float progress = panel.scroll / maxScroll;
             float barX = panel.x + pw - 4;
-            Render2D.roundedRect(context, barX, viewTop + 4, 2, trackH, 1, 0x22FFFFFF);
-            Render2D.roundedRect(context, barX, viewTop + 4 + (trackH - thumbH) * progress,
+            Render2D.roundedRect(graphics, barX, viewTop + 4, 2, trackH, 1, 0x22FFFFFF);
+            Render2D.roundedRect(graphics, barX, viewTop + 4 + (trackH - thumbH) * progress,
                     2, thumbH, 1, ColorUtil.withAlpha(accent, 0.8f));
         }
     }
 
-    private float drawModuleRow(DrawContext context, Panel panel, Module module, float y, float pw,
+    private float drawModuleRow(GuiGraphicsExtractor graphics, Panel panel, Module module, float y, float pw,
                                 float mx, float my, int accent, float viewTop, float viewBottom) {
         if (y + ROW_H < viewTop - 4 || y > viewBottom + 4) {
             float skipped = ROW_H;
@@ -308,36 +321,36 @@ public class ClickGuiScreen extends Screen {
 
         int bg = on ? ColorUtil.withAlpha(accent, hovered ? 0.30f : 0.20f)
                 : (hovered ? Theme.SURFACE_HOVER : Theme.SURFACE);
-        Render2D.roundedRect(context, x, y + 2, w, ROW_H - 4, 7, bg);
+        Render2D.roundedRect(graphics, x, y + 2, w, ROW_H - 4, 7, bg);
         if (on) {
-            Render2D.roundedRect(context, x, y + 6, 2.5f, ROW_H - 12, 1.5f, accent);
+            Render2D.roundedRect(graphics, x, y + 6, 2.5f, ROW_H - 12, 1.5f, accent);
         }
 
         // toggle dot
-        Render2D.roundedRect(context, x + 9, y + 9, 6, 6, 3, on ? accent : Theme.OFF);
+        Render2D.roundedRect(graphics, x + 9, y + 9, 6, 6, 3, on ? accent : Theme.OFF);
         if (on) {
-            Render2D.roundedRect(context, x + 7, y + 7, 10, 10, 5,
+            Render2D.roundedRect(graphics, x + 7, y + 7, 10, 10, 5,
                     ColorUtil.withAlpha(accent, 0.22f));
         }
 
-        drawText(context, module.getName(), x + 21, y + 8, on ? Theme.TEXT : Theme.TEXT_DIM, false);
+        drawText(graphics, module.getName(), x + 21, y + 8, on ? Theme.TEXT : Theme.TEXT_DIM, false);
 
         float right = x + w - 8;
         // expand arrow
         if (!module.getSettings().isEmpty()) {
             float ax = right - 9;
             float ay = y + ROW_H / 2f - 1;
-            drawChevron(context, ax, ay - 2, true, Theme.TEXT_MUTED, open);
+            drawChevronState(graphics, ax, ay - 2, Theme.TEXT_MUTED, open);
             zones.add(new Zone(ax - 8, ay - 8, 18, 18, button -> toggleExpanded(module)));
         }
 
         int key = module.getKeybind();
-        if (key != GLFW.GLFW_KEY_UNKNOWN) {
+        if (key != Module.UNBOUND) {
             String label = keyName(key);
-            float kw = textRenderer.getWidth(label);
+            float kw = font.width(label);
             float kx = right - 22 - kw;
-            Render2D.roundedRect(context, kx - 5, y + 6, kw + 10, 12, 4, 0x33FFFFFF);
-            drawText(context, label, kx, y + 8, Theme.TEXT_DIM, false);
+            Render2D.roundedRect(graphics, kx - 5, y + 6, kw + 10, 12, 4, 0x33FFFFFF);
+            drawText(graphics, label, kx, y + 8, Theme.TEXT_DIM, false);
         }
 
         zones.add(new Zone(x, y + 2, w - 24, ROW_H - 4, button -> {
@@ -350,35 +363,35 @@ public class ClickGuiScreen extends Screen {
 
         float next = y + ROW_H;
         if (open) {
-            next = drawSettings(context, module, next, x + 10, w - 16, pw, mx, my, accent);
+            next = drawSettings(graphics, module, next, x + 10, w - 16, mx, accent);
         }
         return next;
     }
 
-    private float drawSettings(DrawContext context, Module module, float y, float x, float w,
-                               float pw, float mx, float my, int accent) {
+    private float drawSettings(GuiGraphicsExtractor graphics, Module module, float y, float x, float w,
+                               float mx, int accent) {
         List<Setting<?>> settings = module.getSettings();
         for (Setting<?> setting : settings) {
             if (!setting.isVisible()) {
                 continue;
             }
-            y += drawSetting(context, setting, y, x, w, mx, accent);
+            y += drawSetting(graphics, setting, y, x, w, mx, accent);
         }
         return y;
     }
 
-    private float drawSetting(DrawContext context, Setting<?> setting, float y, float x, float w,
+    private float drawSetting(GuiGraphicsExtractor graphics, Setting<?> setting, float y, float x, float w,
                               float mx, int accent) {
         if (setting instanceof BoolSetting bool) {
-            drawText(context, bool.getName(), x, y + 5, Theme.TEXT_DIM, false);
+            drawText(graphics, bool.getName(), x, y + 5, Theme.TEXT_DIM, false);
             float sw = 24;
             float sh = 12;
             float sx = x + w - sw;
             float sy = y + 4;
             boolean on = bool.get();
-            Render2D.roundedRect(context, sx, sy, sw, sh, sh / 2f,
+            Render2D.roundedRect(graphics, sx, sy, sw, sh, sh / 2f,
                     on ? ColorUtil.withAlpha(accent, 0.9f) : Theme.OFF);
-            Render2D.roundedRect(context, on ? sx + sw - sh + 1 : sx + 1, sy + 1, sh - 2, sh - 2, (sh - 2) / 2f,
+            Render2D.roundedRect(graphics, on ? sx + sw - sh + 1 : sx + 1, sy + 1, sh - 2, sh - 2, (sh - 2) / 2f,
                     on ? 0xFF0E1117 : 0xFFD5DCE8);
             zones.add(new Zone(x, y, w, 20, button -> bool.toggle()));
             return 21f;
@@ -387,13 +400,13 @@ public class ClickGuiScreen extends Screen {
         if (setting instanceof NumberSetting number) {
             String label = String.format(Locale.ROOT, "%s  %s%s", number.getName(),
                     formatNumber(number), number.getSuffix());
-            drawText(context, label, x, y + 3, Theme.TEXT_DIM, false);
+            drawText(graphics, label, x, y + 3, Theme.TEXT_DIM, false);
             float barY = y + 18;
             float barH = 4;
-            Render2D.roundedRect(context, x, barY, w, barH, barH / 2f, 0x33FFFFFF);
+            Render2D.roundedRect(graphics, x, barY, w, barH, barH / 2f, 0x33FFFFFF);
             float fill = (float) Math.max(0, Math.min(1, number.getProgress()));
-            Render2D.roundedRect(context, x, barY, Math.max(barH, w * fill), barH, barH / 2f, accent);
-            Render2D.roundedRect(context, x + w * fill - 3, barY - 2, 6, barH + 4, 3, 0xFFF2F5FA);
+            Render2D.roundedRect(graphics, x, barY, Math.max(barH, w * fill), barH, barH / 2f, accent);
+            Render2D.roundedRect(graphics, x + w * fill - 3, barY - 2, 6, barH + 4, 3, 0xFFF2F5FA);
             zones.add(new Zone(x - 2, y, w + 4, 26, button -> {
                 if (button == 0) {
                     activeSlider = number;
@@ -406,12 +419,12 @@ public class ClickGuiScreen extends Screen {
         }
 
         if (setting instanceof ModeSetting mode) {
-            drawText(context, mode.getName(), x, y + 5, Theme.TEXT_DIM, false);
+            drawText(graphics, mode.getName(), x, y + 5, Theme.TEXT_DIM, false);
             String value = mode.get();
-            float vw2 = textRenderer.getWidth(value) + 14;
+            float vw2 = font.width(value) + 14;
             float bx = x + w - vw2;
-            Render2D.roundedRect(context, bx, y + 3, vw2, 14, 7, ColorUtil.withAlpha(accent, 0.22f));
-            drawText(context, value, bx + 7, y + 6, Theme.TEXT, false);
+            Render2D.roundedRect(graphics, bx, y + 3, vw2, 14, 7, ColorUtil.withAlpha(accent, 0.22f));
+            drawText(graphics, value, bx + 7, y + 6, Theme.TEXT, false);
             zones.add(new Zone(x, y, w, 20, button -> {
                 if (button == 0) {
                     mode.cycle(1);
@@ -423,18 +436,18 @@ public class ClickGuiScreen extends Screen {
         }
 
         if (setting instanceof ColorSetting color) {
-            drawText(context, color.getName(), x, y + 3, Theme.TEXT_DIM, false);
+            drawText(graphics, color.getName(), x, y + 3, Theme.TEXT_DIM, false);
             float barY = y + 18;
             float barH = 6;
             int left = ColorUtil.withAlpha(color.getArgb(), 0.95f);
-            Render2D.roundedRect(context, x, barY, w, barH, barH / 2f, 0x33FFFFFF);
+            Render2D.roundedRect(graphics, x, barY, w, barH, barH / 2f, 0x33FFFFFF);
             int segments = 20;
             float segmentW = w / segments;
             for (int i = 0; i < segments; i++) {
                 int c = ColorUtil.withAlpha(ColorUtil.hsv(i / (float) segments, 0.72f, 1f), 0.92f);
-                Render2D.rect(context, x + i * segmentW, barY, segmentW + 1, barH, c);
+                Render2D.rect(graphics, x + i * segmentW, barY, segmentW + 1, barH, c);
             }
-            Render2D.roundedRect(context, x, barY, 3, barH, 1.5f, left);
+            Render2D.roundedRect(graphics, x, barY, 3, barH, 1.5f, left);
             zones.add(new Zone(x - 2, y, w + 4, 28, button -> {
                 float fraction = (mx - x) / w;
                 color.setHue(Math.max(0f, Math.min(1f, fraction)));
@@ -505,9 +518,10 @@ public class ClickGuiScreen extends Screen {
     // ------------------------------------------------------------------- input
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        float mx = (float) mouseX / scale;
-        float my = (float) mouseY / scale;
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        float mx = (float) event.x() / scale;
+        float my = (float) event.y() / scale;
+        int button = mapButton(event.button());
 
         boolean wasFocused = searchFocused;
         searchFocused = false;
@@ -525,20 +539,20 @@ public class ClickGuiScreen extends Screen {
         if (wasFocused && button == 0) {
             searchFocused = false;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         draggingPanel = null;
         activeSlider = null;
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        float mx = (float) mouseX / scale;
-        float my = (float) mouseY / scale;
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        float mx = (float) event.x() / scale;
+        float my = (float) event.y() / scale;
 
         if (activeSlider != null) {
             updateSlider(mx);
@@ -549,7 +563,7 @@ public class ClickGuiScreen extends Screen {
             draggingPanel.y = my - dragOffsetY;
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        return super.mouseDragged(event, deltaX, deltaY);
     }
 
     @Override
@@ -570,21 +584,23 @@ public class ClickGuiScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
+
         if (bindingModule != null) {
-            bindingModule.setKeybind(keyCode == GLFW.GLFW_KEY_ESCAPE ? GLFW.GLFW_KEY_UNKNOWN : keyCode);
+            bindingModule.setKeybind(keyCode == InputConstants.KEY_ESCAPE ? Module.UNBOUND : keyCode);
             bindingModule = null;
             return true;
         }
 
         if (searchFocused) {
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (keyCode == InputConstants.KEY_BACKSPACE) {
                 if (!search.isEmpty()) {
                     search = search.substring(0, search.length() - 1);
                 }
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == InputConstants.KEY_ESCAPE) {
                 if (!search.isEmpty()) {
                     search = "";
                     return true;
@@ -594,32 +610,32 @@ public class ClickGuiScreen extends Screen {
             }
         }
 
-        if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT || keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            close();
+        if (keyCode == InputConstants.KEY_RSHIFT || keyCode == InputConstants.KEY_ESCAPE) {
+            onClose();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
-        if (searchFocused && !Character.isISOControl(chr) && search.length() < 32) {
-            search += chr;
+    public boolean charTyped(CharacterEvent event) {
+        String typed = event.codepointAsString();
+        if (searchFocused && typed != null && !typed.isEmpty()
+                && !Character.isISOControl(typed.charAt(0)) && search.length() < 32) {
+            search += typed;
             return true;
         }
-        return super.charTyped(chr, modifiers);
+        return super.charTyped(event);
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         config.setEnabled(false);
-        if (client != null) {
-            client.setScreen(null);
-        }
+        Minecraft.getInstance().gui.setScreen(null);
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
@@ -631,24 +647,24 @@ public class ClickGuiScreen extends Screen {
         }
     }
 
-    private void drawChevron(DrawContext context, float x, float y, boolean down, int color) {
-        drawChevron(context, x, y, false, color, down);
+    private void drawChevron(GuiGraphicsExtractor graphics, float x, float y, boolean down, int color) {
+        drawChevronState(graphics, x, y, color, down);
     }
 
-    private void drawChevron(DrawContext context, float x, float y, boolean expandable, int color, boolean open) {
+    private void drawChevronState(GuiGraphicsExtractor graphics, float x, float y, int color, boolean open) {
         // Three stacked rows make a cheap, crisp chevron.
         if (open) {
-            Render2D.rect(context, x, y + 4, 1, 1, color);
-            Render2D.rect(context, x + 4, y + 4, 1, 1, color);
-            Render2D.rect(context, x + 1, y + 3, 1, 1, color);
-            Render2D.rect(context, x + 3, y + 3, 1, 1, color);
-            Render2D.rect(context, x + 2, y + 2, 1, 1, color);
+            Render2D.rect(graphics, x, y + 4, 1, 1, color);
+            Render2D.rect(graphics, x + 4, y + 4, 1, 1, color);
+            Render2D.rect(graphics, x + 1, y + 3, 1, 1, color);
+            Render2D.rect(graphics, x + 3, y + 3, 1, 1, color);
+            Render2D.rect(graphics, x + 2, y + 2, 1, 1, color);
         } else {
-            Render2D.rect(context, x, y + 1, 1, 1, color);
-            Render2D.rect(context, x + 4, y + 1, 1, 1, color);
-            Render2D.rect(context, x + 1, y + 2, 1, 1, color);
-            Render2D.rect(context, x + 3, y + 2, 1, 1, color);
-            Render2D.rect(context, x + 2, y + 3, 1, 1, color);
+            Render2D.rect(graphics, x, y + 1, 1, 1, color);
+            Render2D.rect(graphics, x + 4, y + 1, 1, 1, color);
+            Render2D.rect(graphics, x + 1, y + 2, 1, 1, color);
+            Render2D.rect(graphics, x + 3, y + 2, 1, 1, color);
+            Render2D.rect(graphics, x + 2, y + 3, 1, 1, color);
         }
     }
 
@@ -661,21 +677,22 @@ public class ClickGuiScreen extends Screen {
         return mx >= x && mx <= x + w && my >= y && my <= y + h;
     }
 
-    private void drawText(DrawContext context, String text, float x, float y, int color, boolean shadow) {
-        context.drawText(textRenderer, text, (int) x, (int) y, color, shadow);
+    private void drawText(GuiGraphicsExtractor graphics, String text, float x, float y, int color, boolean shadow) {
+        graphics.text(font, text, (int) x, (int) y, color, shadow);
     }
 
-    private void drawCentered(DrawContext context, String text, float cx, float y, int color, boolean shadow) {
-        context.drawText(textRenderer, text, (int) (cx - textRenderer.getWidth(text) / 2f), (int) y, color, shadow);
+    private void drawCentered(GuiGraphicsExtractor graphics, String text, float cx, float y,
+                              int color, boolean shadow) {
+        graphics.text(font, text, (int) (cx - font.width(text) / 2f), (int) y, color, shadow);
     }
 
     private String trim(String text, float maxWidth) {
-        if (textRenderer.getWidth(text) <= maxWidth) {
+        if (font.width(text) <= maxWidth) {
             return text;
         }
         StringBuilder builder = new StringBuilder();
         for (char c : text.toCharArray()) {
-            if (textRenderer.getWidth(builder.toString() + c) > maxWidth - 4) {
+            if (font.width(builder.toString() + c) > maxWidth - 4) {
                 break;
             }
             builder.append(c);
@@ -693,10 +710,22 @@ public class ClickGuiScreen extends Screen {
 
     private static String keyName(int key) {
         try {
-            return InputUtil.fromKeyCode(key, 0).getLocalizedText().getString().toUpperCase(Locale.ROOT);
+            return InputConstants.Type.KEYBOARD.getOrCreate(key).getDisplayName().getString()
+                    .toUpperCase(Locale.ROOT);
         } catch (Throwable ignored) {
             return "KEY";
         }
+    }
+
+    /** SDL mouse buttons: 1 = left, 3 = right. Zone actions use 0 = left, 1 = right. */
+    private static int mapButton(int sdlButton) {
+        if (sdlButton == 1) {
+            return 0;
+        }
+        if (sdlButton == 3) {
+            return 1;
+        }
+        return sdlButton;
     }
 
     private static final class Panel {

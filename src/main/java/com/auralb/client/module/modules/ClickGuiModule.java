@@ -6,8 +6,7 @@ import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.ColorSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.ui.ClickGuiScreen;
-import net.minecraft.client.gui.screen.Screen;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 public class ClickGuiModule extends Module {
 
@@ -26,17 +25,17 @@ public class ClickGuiModule extends Module {
 
     public ClickGuiModule() {
         super("ClickGUI", "The glass interface.", Category.CLIENT);
-        setKeybind(GLFW.GLFW_KEY_RIGHT_SHIFT);
+        setKeybind(InputConstants.KEY_RSHIFT);
     }
 
     public void open() {
-        if (mc().currentScreen != null && !(mc().currentScreen instanceof ClickGuiScreen)) {
+        if (mc().gui.screen() != null && !(mc().gui.screen() instanceof ClickGuiScreen)) {
             return;
         }
         if (screen == null) {
             screen = new ClickGuiScreen(this);
         }
-        mc().setScreen(screen);
+        mc().gui.setScreen(screen);
     }
 
     public NumberSetting getScale() {
@@ -95,8 +94,8 @@ public class ClickGuiModule extends Module {
 
     @Override
     public void onDisable() {
-        if (mc().currentScreen instanceof ClickGuiScreen gui && gui.isFor(this)) {
-            mc().setScreen(null);
+        if (mc().gui.screen() instanceof ClickGuiScreen gui && gui.isFor(this)) {
+            mc().gui.setScreen(null);
         }
     }
 }

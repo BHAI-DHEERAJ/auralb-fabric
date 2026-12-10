@@ -2,15 +2,18 @@ package com.auralb.client.module;
 
 import com.auralb.client.AuraLB;
 import com.auralb.client.setting.Setting;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import org.lwjgl.glfw.GLFW;
+import com.auralb.client.util.WorldRender;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public abstract class Module {
+
+    /** InputConstants treats -1 as "no key". */
+    public static final int UNBOUND = -1;
 
     private final String name;
     private final String description;
@@ -18,7 +21,7 @@ public abstract class Module {
     private final List<Setting<?>> settings = new ArrayList<>();
 
     private boolean enabled;
-    private int keybind = GLFW.GLFW_KEY_UNKNOWN;
+    private int keybind = UNBOUND;
 
     protected Module(String name, String description, Category category) {
         this.name = name;
@@ -26,8 +29,8 @@ public abstract class Module {
         this.category = category;
     }
 
-    protected MinecraftClient mc() {
-        return MinecraftClient.getInstance();
+    protected Minecraft mc() {
+        return Minecraft.getInstance();
     }
 
     public String getName() {
@@ -58,6 +61,10 @@ public abstract class Module {
     public void setKeybind(int keybind) {
         this.keybind = keybind;
         AuraLB.markDirty();
+    }
+
+    public boolean isBound() {
+        return keybind != UNBOUND;
     }
 
     public boolean isEnabled() {
@@ -100,10 +107,19 @@ public abstract class Module {
     public void onTick() {
     }
 
-    public void onWorldRender(WorldRenderContext context) {
+    /** 3D pass. Primitives are queued on the frame and submitted once it is flushed. */
+    public void onWorldRender(WorldRender.Frame frame) {
     }
 
     /** HUD pass, useful for modules that draw on the 2D layer. */
-    public void onHudRender(DrawContext context, float tickDelta) {
+    public void onHudRender(GuiGraphicsExtractor graphics, float tickDelta) {
+    }
+
+    protected static String keyName(int key) {
+        try {
+            return InputConstants.Type.KEYBOARD.getOrCreate(key).getDisplayName().getString();
+        } catch (Throwable ignored) {
+            return "KEY";
+        }
     }
 }

@@ -6,18 +6,18 @@ import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.ModeSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.util.RotationUtil;
-import com.auralb.client.util.WorldRenderUtil;
-import net.minecraft.block.BlockState;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import com.auralb.client.util.WorldRender;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class AutoMine extends Module {
 
@@ -40,39 +40,39 @@ public class AutoMine extends Module {
     public void onDisable() {
         target = null;
         nextBreak = 0;
-        if (mc().interactionManager != null) {
-            mc().interactionManager.cancelBlockBreaking();
+        if (mc().gameMode != null) {
+            mc().gameMode.stopDestroyBlock();
         }
     }
 
     @Override
     public void onTick() {
-        if (mc().player == null || mc().world == null || mc().interactionManager == null) {
+        if (mc().player == null || mc().level == null || mc().gameMode == null) {
             return;
         }
-        if (mc().currentScreen != null || mc().player.isDead()) {
+        if (mc().gui.screen() != null || mc().player.isDeadOrDying()) {
             return;
         }
         // The crosshair belongs to the freecam, not the body.
-        if (com.auralb.client.module.modules.Freecam.isActive()) {
+        if (Freecam.isActive()) {
             return;
         }
 
-        HitResult hit = mc().crosshairTarget;
+        HitResult hit = mc().hitResult;
         if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
             reset();
             return;
         }
 
         BlockPos pos = blockHit.getBlockPos();
-        BlockState state = mc().world.getBlockState(pos);
+        BlockState state = mc().level.getBlockState(pos);
         if (state.isAir() || !allowed(state)) {
             reset();
             return;
         }
 
-        Vec3d center = Vec3d.ofCenter(pos);
-        if (mc().player.getEyePos().distanceTo(center) > range.get()) {
+        var center = net.minecraft.world.phys.Vec3.atCenterOf(pos);
+        if (mc().player.getEyePosition().distanceTo(center) > range.get()) {
             reset();
             return;
         }
@@ -80,7 +80,7 @@ public class AutoMine extends Module {
         if (!pos.equals(target)) {
             target = pos;
             nextBreak = 0;
-            mc().interactionManager.cancelBlockBreaking();
+            mc().gameMode.stopDestroyBlock();
         }
 
         if (rotate.get()) {
@@ -97,36 +97,31 @@ public class AutoMine extends Module {
             equipBestTool(state);
         }
 
-        Direction side = blockHit.getSide();
-        mc().interactionManager.updateBlockBreakingProgress(pos, side);
+        Direction side = blockHit.getDirection();
+        mc().gameMode.continueDestroyBlock(pos, side);
         if (swing.get()) {
-            mc().player.swingHand(Hand.MAIN_HAND);
+            mc().player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
         }
     }
 
     @Override
-    public void onWorldRender(WorldRenderContext context) {
-        if (!highlight.get() || target == null || mc().world == null) {
+    public void onWorldRender(WorldRender.Frame frame) {
+        if (!highlight.get() || target == null || mc().level == null) {
             return;
         }
-        BlockState state = mc().world.getBlockState(target);
+        BlockState state = mc().level.getBlockState(target);
         if (state.isAir()) {
             return;
         }
-        Vec3d camera = context.camera().getPos();
-        var matrices = context.matrixStack();
-        matrices.push();
-        matrices.translate(-camera.x, -camera.y, -camera.z);
-        WorldRenderUtil.box(matrices, state.getOutlineShape(mc().world, target).getBoundingBox().offset(target),
-                0xB3A6E3A1, 0x3387FF9F);
-        matrices.pop();
+        VoxelShape shape = state.getShape(mc().level, target);
+        frame.box(shape.bounds().move(target), 0x3387FF9F, 0xB3A6E3A1, 1.5f, true);
     }
 
     private void reset() {
         if (target != null) {
             target = null;
-            if (mc().interactionManager != null) {
-                mc().interactionManager.cancelBlockBreaking();
+            if (mc().gameMode != null) {
+                mc().gameMode.stopDestroyBlock();
             }
         }
     }
@@ -135,7 +130,7 @@ public class AutoMine extends Module {
         if (filter.is("All")) {
             return true;
         }
-        String path = Registries.BLOCK.getId(state.getBlock()).getPath();
+        String path = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
         if (filter.is("Ores")) {
             return path.endsWith("_ore") || path.equals("ancient_debris") || path.equals("obsidian");
         }
@@ -144,7 +139,7 @@ public class AutoMine extends Module {
     }
 
     private void equipBestTool(BlockState state) {
-        int current = mc().player.getInventory().selectedSlot;
+        int current = mc().player.getInventory().getSelectedSlot();
         int best = current;
         float bestSpeed = speed(current, state);
         for (int slot = 0; slot < 9; slot++) {
@@ -155,19 +150,18 @@ public class AutoMine extends Module {
             }
         }
         if (best != current) {
-            mc().player.getInventory().selectedSlot = best;
-            if (mc().getNetworkHandler() != null) {
-                mc().getNetworkHandler().sendPacket(
-                        new net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket(best));
+            mc().player.getInventory().setSelectedSlot(best);
+            if (mc().getConnection() != null) {
+                mc().getConnection().send(new ServerboundSetCarriedItemPacket(best));
             }
         }
     }
 
     private float speed(int slot, BlockState state) {
-        ItemStack stack = mc().player.getInventory().getStack(slot);
+        ItemStack stack = mc().player.getInventory().getItem(slot);
         if (stack.isEmpty()) {
             return 1.0f;
         }
-        return MathHelper.clamp(stack.getMiningSpeedMultiplier(state), 1.0f, 100f);
+        return Math.min(100f, Math.max(1.0f, stack.getDestroySpeed(state)));
     }
 }

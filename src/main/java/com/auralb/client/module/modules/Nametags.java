@@ -5,18 +5,16 @@ import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.util.ColorUtil;
-import com.auralb.client.util.TextRender;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.text.TextColor;
-import net.minecraft.util.math.Vec3d;
+import com.auralb.client.util.Entities;
+import com.auralb.client.util.RotationUtil;
+import com.auralb.client.util.WorldRender;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 
 import java.util.Locale;
 
@@ -36,17 +34,13 @@ public class Nametags extends Module {
     }
 
     @Override
-    public void onWorldRender(WorldRenderContext context) {
-        if (mc().world == null || mc().player == null) {
+    public void onWorldRender(WorldRender.Frame frame) {
+        if (mc().level == null || mc().player == null) {
             return;
         }
         double max = maxDistance.get();
-        int backgroundColor = background.get() ? 0x66000000 : 0;
-        TextRenderer.TextLayerType layer = throughWalls.get()
-                ? TextRenderer.TextLayerType.SEE_THROUGH
-                : TextRenderer.TextLayerType.NORMAL;
 
-        for (Entity entity : mc().world.getEntities()) {
+        for (Entity entity : Entities.all()) {
             if (!(entity instanceof LivingEntity living) || entity == mc().player) {
                 continue;
             }
@@ -57,34 +51,36 @@ public class Nametags extends Module {
             if (dist > max) {
                 continue;
             }
+            if (!throughWalls.get() && !RotationUtil.canSee(entity)) {
+                continue;
+            }
 
-            MutableText label = Text.literal(living.getName().getString())
-                    .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xFFF2F5FA)));
+            MutableComponent label = Component.literal(living.getName().getString())
+                    .withStyle(Style.EMPTY.withColor(0xFFF2F5FA));
 
-            if (health.get() && entity instanceof LivingEntity) {
+            if (health.get()) {
                 float ratio = Math.max(0f, Math.min(1f,
                         living.getHealth() / Math.max(1f, living.getMaxHealth())));
                 int healthColor = ColorUtil.argb(255,
                         255 - (int) (ratio * 170f),
                         (int) (60 + ratio * 175f),
                         90);
-                label.append(Text.literal(" " + Math.round(living.getHealth()))
-                        .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(healthColor & 0xFFFFFF))));
+                label.append(Component.literal(" " + Math.round(living.getHealth()))
+                        .withStyle(Style.EMPTY.withColor(healthColor & 0xFFFFFF)));
             }
 
             if (distance.get()) {
-                label.append(Text.literal(String.format(Locale.ROOT, " %.0fm", dist))
-                        .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0x9AA5BA))));
+                label.append(Component.literal(String.format(Locale.ROOT, " %.0fm", dist))
+                        .withStyle(Style.EMPTY.withColor(0x9AA5BA)));
             }
 
-            float height = entity.getHeight() + 0.42f;
-            if (entity.isSneaking()) {
+            float height = entity.getBbHeight() + 0.42f;
+            if (entity.isCrouching()) {
                 height -= 0.22f;
             }
 
-            TextRender.billboard(context.matrixStack(), context.camera(),
-                    entity.getPos().add(0, height, 0), label,
-                    0xFFFFFFFF, scale.getFloat(), true, backgroundColor, layer);
+            frame.label(entity.position().add(0, height, 0), label,
+                    0xFFFFFFFF, scale.getFloat(), background.get());
         }
     }
 
@@ -92,9 +88,9 @@ public class Nametags extends Module {
         if (living.isInvisible()) {
             return false;
         }
-        if (entity instanceof PlayerEntity) {
+        if (entity instanceof Player) {
             return players.get();
         }
-        return mobs.get() && entity instanceof MobEntity;
+        return mobs.get() && entity instanceof Mob;
     }
 }

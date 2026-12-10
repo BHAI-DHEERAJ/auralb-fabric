@@ -2,12 +2,15 @@ package com.auralb.client;
 
 import com.auralb.client.config.ConfigManager;
 import com.auralb.client.module.ModuleManager;
+import com.auralb.client.util.WorldRender;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.MinecraftClient;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.event.Event;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,8 +50,10 @@ public final class AuraLB implements ClientModInitializer {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public void onInitializeClient() {
         config.load();
+        WorldRender.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             moduleManager.onTick();
@@ -57,14 +62,18 @@ public final class AuraLB implements ClientModInitializer {
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> config.save());
 
-        WorldRenderEvents.LAST.register(moduleManager::onWorldRender);
-        HudRenderCallback.EVENT.register((context, tickCounter) ->
-                moduleManager.onHudRender(context, tickCounter.getTickDelta(false)));
+        // 26.x: world geometry is submitted through LevelRenderEvents.
+        ((Event<LevelRenderEvents.AfterTranslucentTerrain>) LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN)
+                .register(moduleManager::onWorldRender);
+
+        // 26.x: HUD drawing is registered as a named HUD element.
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("auralb", "hud"),
+                moduleManager::onHudRender);
 
         LOGGER.info("{} {} loaded with {} modules", NAME, VERSION, moduleManager.getModules().size());
     }
 
-    public static MinecraftClient mc() {
-        return MinecraftClient.getInstance();
+    public static Minecraft mc() {
+        return Minecraft.getInstance();
     }
 }

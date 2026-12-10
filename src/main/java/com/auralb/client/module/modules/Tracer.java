@@ -6,15 +6,13 @@ import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.ColorSetting;
 import com.auralb.client.setting.ModeSetting;
 import com.auralb.client.setting.NumberSetting;
-import com.auralb.client.util.WorldRenderUtil;
-import net.minecraft.client.render.Camera;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.Vec3d;
+import com.auralb.client.util.Entities;
+import com.auralb.client.util.WorldRender;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 
 public class Tracer extends Module {
 
@@ -33,48 +31,35 @@ public class Tracer extends Module {
     }
 
     @Override
-    public void onWorldRender(WorldRenderContext context) {
-        if (mc().world == null || mc().player == null) {
+    public void onWorldRender(WorldRender.Frame frame) {
+        if (mc().level == null || mc().player == null) {
             return;
         }
-        Camera camera = context.camera();
-        Vec3d cameraPos = camera.getPos();
+        Vec3 camera = frame.camera();
         double max = maxDistance.get();
 
-        Vec3d start;
-        if (startFrom.is("Feet") && mc().player != null) {
-            start = mc().player.getPos().add(0, 0.12, 0);
+        Vec3 start;
+        if (startFrom.is("Feet")) {
+            start = mc().player.position().add(0, 0.12, 0);
         } else {
-            Vec3d look = Vec3d.fromPolar(camera.getPitch(), camera.getYaw());
-            start = cameraPos.add(look.multiply(offset.get()));
+            Vec3 look = Vec3.directionFromRotation(mc().player.getXRot(), mc().player.getYRot());
+            start = camera.add(look.scale(offset.get()));
         }
 
-        MatrixStack matrices = context.matrixStack();
-        matrices.push();
-        matrices.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
-
-        for (Entity entity : mc().world.getEntities()) {
+        for (Entity entity : Entities.all()) {
             if (!(entity instanceof LivingEntity living) || entity == mc().player) {
                 continue;
             }
             if (mc().player.distanceTo(entity) > max) {
                 continue;
             }
-            if (entity instanceof PlayerEntity ? !players.get() : !(mobs.get() && entity instanceof MobEntity)) {
+            if (entity instanceof Player ? !players.get() : !(mobs.get() && entity instanceof Mob)) {
                 continue;
             }
 
-            Vec3d end;
-            if (endAt.is("Eyes")) {
-                end = living.getEyePos();
-            } else {
-                end = living.getBoundingBox().getCenter();
-            }
-
-            int color = entity instanceof PlayerEntity ? playerColor.getArgb() : mobColor.getArgb();
-            WorldRenderUtil.line(matrices, start, end, color, width.getFloat());
+            Vec3 end = endAt.is("Eyes") ? living.getEyePosition() : entity.getBoundingBox().getCenter();
+            int color = entity instanceof Player ? playerColor.getArgb() : mobColor.getArgb();
+            frame.line(start, end, color, width.getFloat(), false);
         }
-
-        matrices.pop();
     }
 }

@@ -9,8 +9,8 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.loader.api.FabricLoader;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -127,7 +127,7 @@ public final class ConfigManager {
     public void resetKeybinds() {
         for (Module module : AuraLB.get().getModuleManager().getModules()) {
             module.setKeybind(module instanceof ClickGuiModule
-                    ? GLFW.GLFW_KEY_RIGHT_SHIFT : GLFW.GLFW_KEY_UNKNOWN);
+                    ? InputConstants.KEY_RSHIFT : Module.UNBOUND);
         }
         markDirty();
     }

@@ -5,12 +5,14 @@ import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.ModeSetting;
 import com.auralb.client.setting.NumberSetting;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -32,7 +34,6 @@ public class TriggerBot extends Module {
 
     public TriggerBot() {
         super("TriggerBot", "Attacks whatever the crosshair is on, with humanised timing.", Category.COMBAT);
-        setKeybind(org.lwjgl.glfw.GLFW.GLFW_KEY_UNKNOWN);
     }
 
     @Override
@@ -42,29 +43,22 @@ public class TriggerBot extends Module {
 
     @Override
     public void onTick() {
-        if (mc().player == null || mc().world == null || mc().interactionManager == null) {
+        if (mc().player == null || mc().level == null || mc().gameMode == null) {
             return;
         }
-        if (mc().currentScreen != null || mc().player.isDead()) {
+        if (mc().gui.screen() != null || mc().player.isDeadOrDying()) {
             return;
         }
         // The crosshair belongs to the freecam, not the body.
-        if (com.auralb.client.module.modules.Freecam.isActive()) {
+        if (Freecam.isActive()) {
             return;
         }
         // 1.9+ combat: never swing before the cooldown bar is full.
-        if (onlyReady.get() && mc().player.getAttackCooldownProgress(0f) < 0.92f) {
+        if (onlyReady.get() && mc().player.getAttackStrengthScale(0f) < 0.92f) {
             return;
         }
-        if (weaponOnly.get()) {
-            var held = mc().player.getMainHandStack().getItem();
-            boolean isWeapon = held instanceof net.minecraft.item.SwordItem
-                    || held instanceof net.minecraft.item.AxeItem
-                    || held instanceof net.minecraft.item.TridentItem
-                    || held == net.minecraft.item.Items.MACE;
-            if (!isWeapon) {
-                return;
-            }
+        if (weaponOnly.get() && !isWeapon()) {
+            return;
         }
 
         Entity target = resolveTarget();
@@ -82,9 +76,9 @@ public class TriggerBot extends Module {
                     com.auralb.client.util.RotationUtil.anglesTo(target.getBoundingBox().getCenter()), 28f);
         }
 
-        mc().interactionManager.attackEntity(mc().player, target);
+        mc().gameMode.attack(mc().player, target);
         if (swing.get()) {
-            mc().player.swingHand(Hand.MAIN_HAND);
+            mc().player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
         }
 
         double base = 1000.0 / Math.max(0.1, cps.get());
@@ -92,11 +86,21 @@ public class TriggerBot extends Module {
         nextHit = now + (long) (base + ThreadLocalRandom.current().nextDouble(-variance, variance));
     }
 
+    private boolean isWeapon() {
+        var stack = mc().player.getMainHandItem();
+        if (stack.isEmpty()) {
+            return false;
+        }
+        String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+        return path.endsWith("_sword") || path.endsWith("_axe") || path.equals("trident")
+                || path.equals("mace");
+    }
+
     private Entity resolveTarget() {
         double maxRange = range.get();
 
         if (priority.is("Crosshair")) {
-            HitResult hit = mc().crosshairTarget;
+            HitResult hit = mc().hitResult;
             if (hit instanceof EntityHitResult entityHit) {
                 return valid(entityHit.getEntity(), maxRange) ? entityHit.getEntity() : null;
             }
@@ -105,7 +109,7 @@ public class TriggerBot extends Module {
 
         Entity best = null;
         double bestValue = Double.MAX_VALUE;
-        for (Entity entity : mc().world.getEntities()) {
+        for (Entity entity : com.auralb.client.util.Entities.all()) {
             if (!valid(entity, maxRange)) {
                 continue;
             }
@@ -124,17 +128,17 @@ public class TriggerBot extends Module {
         if (!(entity instanceof LivingEntity living) || entity == mc().player) {
             return false;
         }
-        if (living.isDead() || living.getHealth() <= 0) {
+        if (living.isDeadOrDying() || living.getHealth() <= 0) {
             return false;
         }
         if (ignoreInvisible.get() && living.isInvisible()) {
             return false;
         }
-        if (entity instanceof PlayerEntity) {
+        if (entity instanceof Player) {
             if (!players.get()) {
                 return false;
             }
-            if (mc().player.isTeammate(entity) && mc().player != entity) {
+            if (mc().player.isAlliedTo(entity)) {
                 return false;
             }
         } else if (!mobs.get()) {
