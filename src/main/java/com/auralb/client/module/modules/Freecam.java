@@ -51,6 +51,10 @@ public class Freecam extends Module {
         return mouseLook.get();
     }
 
+    public boolean isFreezing() {
+        return freezePlayer.get();
+    }
+
     @Override
     public void onEnable() {
         active = this;
@@ -75,13 +79,6 @@ public class Freecam extends Module {
         }
         if (mc().currentScreen != null) {
             return;
-        }
-
-        if (freezePlayer.get()) {
-            mc().player.input.movementForward = 0f;
-            mc().player.input.movementSideways = 0f;
-            mc().player.input.jumping = false;
-            mc().player.input.sneaking = false;
         }
 
         Vec3d forward = Vec3d.fromPolar(pitch, yaw);

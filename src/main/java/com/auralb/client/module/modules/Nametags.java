@@ -41,7 +41,7 @@ public class Nametags extends Module {
             return;
         }
         double max = maxDistance.get();
-        int background = background.get() ? 0x66000000 : 0;
+        int backgroundColor = background.get() ? 0x66000000 : 0;
         TextRenderer.TextLayerType layer = throughWalls.get()
                 ? TextRenderer.TextLayerType.SEE_THROUGH
                 : TextRenderer.TextLayerType.NORMAL;
@@ -84,7 +84,7 @@ public class Nametags extends Module {
 
             TextRender.billboard(context.matrixStack(), context.camera(),
                     entity.getPos().add(0, height, 0), label,
-                    0xFFFFFFFF, scale.getFloat(), true, background, layer);
+                    0xFFFFFFFF, scale.getFloat(), true, backgroundColor, layer);
         }
     }
 
