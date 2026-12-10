@@ -5,6 +5,7 @@ import com.auralb.client.module.modules.ClickGuiModule;
 import com.auralb.client.module.modules.ESP;
 import com.auralb.client.module.modules.Freecam;
 import com.auralb.client.module.modules.Fullbright;
+import com.auralb.client.module.modules.Hud;
 import com.auralb.client.module.modules.Nametags;
 import com.auralb.client.module.modules.StorageESP;
 import com.auralb.client.module.modules.Tracer;
@@ -41,6 +42,7 @@ public final class ModuleManager {
         register(new Nametags());
         register(new StorageESP());
         register(new Tracer());
+        register(new Hud());
         register(new ClickGuiModule());
     }
 

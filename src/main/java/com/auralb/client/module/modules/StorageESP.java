@@ -172,7 +172,12 @@ public class StorageESP extends Module {
         matrices.pop();
 
         if (labels.get()) {
+            double labelRange = Math.min(40.0, maxDistance.get());
             for (Entry entry : entries) {
+                if (mc().player != null && mc().player.getPos()
+                        .squaredDistanceTo(Vec3d.ofCenter(entry.pos())) > labelRange * labelRange) {
+                    continue;
+                }
                 String name = switch (entry.kind()) {
                     case CHEST -> "Chest";
                     case SHULKER -> "Shulker";
