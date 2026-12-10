@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AuraLB — ClickGUI preview</title>
+<style>
+  :root {
+    --accent: #7aa2ff;
+    --accent-2: #b388ff;
+    --glass-top: 22, 27, 38;
+    --glass-bottom: 17, 21, 30;
+    --glass-alpha: 0.88;
+    --dim: 0.35;
+    --radius: 9px;
+    --panel-w: 210px;
+    --space: 12px;
+    --text: #f2f5fa;
+    --dim-text: #9aa5ba;
+    --muted: #66708a;
+    --surface: rgba(31, 39, 53, 0.42);
+    --surface-hover: rgba(42, 52, 70, 0.62);
+    --border: rgba(255, 255, 255, 0.18);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #05070b;
+    font-family: Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------------------------------------------------------- fake world */
+
+  .world {
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(1200px 700px at 20% 10%, #22344a 0%, transparent 60%),
+      radial-gradient(900px 600px at 80% 80%, #1c3a2c 0%, transparent 65%),
+      linear-gradient(160deg, #0b1218 0%, #0a0f14 45%, #070a0e 100%);
+  }
+
+  .world::before {
+    content: "";
+    position: absolute;
+    inset: -40px;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+    background-size: 46px 46px;
+    transform: perspective(700px) rotateX(58deg) translateY(120px) scale(1.8);
+    filter: blur(1.6px);
+    opacity: .55;
+  }
+
+  .world::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 15% 25%, rgba(122,162,255,.14), transparent 45%),
+      radial-gradient(circle at 85% 70%, rgba(179,136,255,.12), transparent 45%);
+    filter: blur(30px);
+  }
+
+  .dim {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    opacity: var(--dim);
+    pointer-events: none;
+    transition: opacity .15s ease;
+  }
+
+  /* ------------------------------------------------------------- stage */
+
+  #ui {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 1200px;
+    height: 100vh;
+    transform-origin: top center;
+    transform: translateX(-50%) scale(var(--scale, 1));
+  }
+
+  .topbar {
+    position: absolute;
+    left: 50%;
+    top: 18px;
+    width: 360px;
+    height: 30px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 0 14px;
+    border-radius: 12px;
+    background: rgba(var(--glass-top), var(--glass-alpha));
+    border: 1px solid var(--border);
+    box-shadow: 0 18px 40px -18px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.06);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+
+  .topbar::after {
+    content: "";
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), var(--accent-2), transparent);
+    opacity: .8;
+  }
+
+  .brand {
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: .2px;
+    color: var(--accent);
+    text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+
+  .counter {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: .3px;
+  }
+
+  .search {
+    margin-left: auto;
+    width: 142px;
+    height: 18px;
+    border-radius: 9px;
+    background: rgba(35, 44, 61, .6);
+    border: 1px solid transparent;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    font-size: 10px;
+    color: var(--muted);
+    transition: border-color .15s, background .15s;
+  }
+
+  .search.focused {
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+    background: rgba(35, 44, 61, .85);
+    color: var(--text);
+  }
+
+  .search .caret {
+    width: 1px;
+    height: 10px;
+    background: var(--accent);
+    margin-left: 1px;
+    animation: blink 1s steps(2) infinite;
+  }
+
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ------------------------------------------------------------ panels */
+
+  .panel {
+    position: absolute;
+    width: var(--panel-w);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg,
+      rgba(var(--glass-top), var(--glass-alpha)) 0%,
+      rgba(var(--glass-bottom), var(--glass-alpha)) 100%);
+    border: 1px solid var(--border);
+    box-shadow:
+      0 26px 60px -24px rgba(0, 0, 0, .95),
+      inset 0 1px 0 rgba(255, 255, 255, .07);
+    backdrop-filter: blur(18px) saturate(140%);
+    overflow: hidden;
+    transition: box-shadow .2s;
+  }
+
+  .panel.dragging { box-shadow: 0 34px 80px -20px rgba(0,0,0,1); }
+
+  .panel-head {
+    height: 32px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px 0 12px;
+    cursor: grab;
+    user-select: none;
+    position: relative;
+  }
+
+  .panel-head::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg,
+      color-mix(in srgb, var(--accent) 55%, transparent),
+      color-mix(in srgb, var(--accent-2) 25%, transparent),
+      transparent);
+  }
+
+  .panel-title { font-size: 12px; font-weight: 600; letter-spacing: .2px; }
+  .panel-count { font-size: 9px; color: var(--muted); margin-top: 1px; }
+  .panel-head .spacer { flex: 1; }
+
+  .chev {
+    width: 9px;
+    height: 9px;
+    position: relative;
+    opacity: .75;
+    transition: transform .18s ease;
+  }
+
+  .chev::before, .chev::after {
+    content: "";
+    position: absolute;
+    width: 6px;
+    height: 1.5px;
+    border-radius: 1px;
+    background: var(--dim-text);
+    top: 5px;
+    transition: transform .18s ease, top .18s ease;
+  }
+
+  .chev::before { left: 0; transform: rotate(38deg); }
+  .chev::after { right: 0; transform: rotate(-38deg); }
+  .chev.open::before { transform: rotate(-38deg); top: 3px; }
+  .chev.open::after { transform: rotate(38deg); top: 3px; }
+
+  .rows {
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 62vh;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--accent) 60%, transparent) transparent;
+  }
+
+  .rows::-webkit-scrollbar { width: 2px; }
+  .rows::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 70%, transparent); }
+
+  .panel.collapsed .rows { display: none; }
+
+  /* ------------------------------------------------------------- rows */
+
+  .module {
+    border-radius: 7px;
+    background: var(--surface);
+    transition: background .12s, box-shadow .12s;
+  }
+
+  .module:hover { background: var(--surface-hover); }
+
+  .module.on {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+
+  .module-head {
+    height: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 0 9px;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .module.on .module-head::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 2.5px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #3a4356;
+    box-shadow: 0 0 0 0 transparent;
+    transition: background .15s, box-shadow .15s;
+    flex: none;
+  }
+
+  .module.on .dot {
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent),
+                0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+
+  .module-name { font-size: 10.5px; color: var(--dim-text); }
+  .module.on .module-name { color: var(--text); }
+
+  .module-head .spacer { flex: 1; }
+
+  .keybind {
+    font-size: 8px;
+    letter-spacing: .4px;
+    color: var(--dim-text);
+    background: rgba(255,255,255,.12);
+    border-radius: 4px;
+    padding: 2px 4px;
+    line-height: 1;
+  }
+
+  .module-head .chev { transform: scale(.85); }
+
+  /* ---------------------------------------------------------- settings */
+
+  .settings {
+    display: none;
+    padding: 2px 8px 8px 12px;
+  }
+
+  .module.expanded .settings { display: block; }
+
+  .set {
+    margin-top: 6px;
+    font-size: 9.5px;
+    color: var(--dim-text);
+  }
+
+  .set-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 16px;
+  }
+
+  .switch {
+    width: 24px;
+    height: 12px;
+    border-radius: 999px;
+    background: #3a4356;
+    position: relative;
+    cursor: pointer;
+    transition: background .15s;
+    flex: none;
+  }
+
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #d5dce8;
+    transition: transform .16s ease, background .16s;
+  }
+
+  .switch.on { background: color-mix(in srgb, var(--accent) 90%, transparent); }
+  .switch.on::after { transform: translateX(12px); background: #0e1117; }
+
+  .slider {
+    margin-top: 5px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255,255,255,.14);
+    position: relative;
+    cursor: ew-resize;
+  }
+
+  .slider .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    border-radius: 999px;
+    background: var(--accent);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+
+  .slider .knob {
+    position: absolute;
+    top: -2px;
+    width: 6px;
+    height: 8px;
+    border-radius: 3px;
+    background: #f2f5fa;
+    transform: translateX(-3px);
+    box-shadow: 0 1px 4px rgba(0,0,0,.6);
+  }
+
+  .set-value { color: var(--text); font-size: 9px; }
+
+  .mode {
+    font-size: 9px;
+    color: var(--text);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    border-radius: 999px;
+    padding: 3px 8px;
+    cursor: pointer;
+    user-select: none;
+    transition: background .12s;
+  }
+
+  .mode:hover { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+
+  .hue {
+    margin-top: 5px;
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #f66, #fc6, #6f6, #6cf, #66f, #c6f, #f66);
+    position: relative;
+    cursor: ew-resize;
+    opacity: .9;
+  }
+
+  .hue .marker {
+    position: absolute;
+    top: -1px;
+    width: 3px;
+    height: 8px;
+    border-radius: 2px;
+    background: #fff;
+    box-shadow: 0 0 6px rgba(0,0,0,.7);
+  }
+
+  /* ------------------------------------------------------------ footer */
+
+  .footer {
+    position: absolute;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    font-size: 9.5px;
+    letter-spacing: .3px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .footer b { color: var(--dim-text); font-weight: 500; }
+
+  /* ------------------------------------------------------------ tooltip */
+
+  .tooltip {
+    position: fixed;
+    z-index: 50;
+    padding: 6px 9px;
+    font-size: 10px;
+    color: var(--text);
+    border-radius: 6px;
+    background: rgba(17, 21, 29, .94);
+    border: 1px solid var(--border);
+    box-shadow: 0 16px 30px -16px #000;
+    backdrop-filter: blur(12px);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(3px);
+    transition: opacity .12s, transform .12s;
+  }
+
+  .tooltip.show { opacity: 1; transform: translateY(0); }
+
+  .hidden-rows .module:not(.match) { display: none; }
+  .panel.no-match { display: none; }
+
+  .hint {
+    position: fixed;
+    right: 16px;
+    bottom: 14px;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: .3px;
+  }
+
+  .hint code {
+    color: var(--dim-text);
+    background: rgba(255,255,255,.07);
+    border-radius: 4px;
+    padding: 1px 4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="world"></div>
+<div class="dim"></div>
+
+<div id="ui">
+  <div class="topbar">
+    <span class="brand">AuraLB</span>
+    <span class="counter" id="counter">0 / 0</span>
+    <div class="search" id="search"><span id="search-text">Search...</span></div>
+  </div>
+  <div id="panels"></div>
+  <div class="footer">drag headers · scroll lists · right-click a row to bind · <b>RSHIFT</b> close</div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+<div class="hint">press <code>/</code> to search · drag the <b>Scale</b> slider in Client</div>
+
+<script>
+const categories = [
+  {
+    name: "Combat", color: "#ff6b6b", modules: [
+      {
+        name: "TriggerBot", desc: "Attacks whatever the crosshair is on, with humanised timing.",
+        on: true, key: "", expanded: true, settings: [
+          { type: "num", name: "Range", value: 3.2, min: 1, max: 6, step: 0.1, suffix: "" },
+          { type: "num", name: "CPS", value: 9, min: 1, max: 20, step: 0.5, suffix: "" },
+          { type: "num", name: "Jitter", value: 15, min: 0, max: 100, step: 1, suffix: "%" },
+          { type: "bool", name: "Players", value: true },
+          { type: "bool", name: "Mobs", value: false },
+          { type: "bool", name: "Weapon Only", value: false },
+          { type: "bool", name: "Swing", value: true },
+          { type: "bool", name: "Rotate", value: false },
+          { type: "mode", name: "Priority", value: "Crosshair", options: ["Crosshair", "Health", "Distance"] }
+        ]
+      }
+    ]
+  },
+  {
+    name: "Render", color: "#66d9ef", modules: [
+      {
+        name: "ESP", desc: "Boxes, health bars and names around entities.",
+        on: true, key: "", expanded: true, settings: [
+          { type: "num", name: "Max Distance", value: 48, min: 8, max: 256, step: 1, suffix: "m" },
+          { type: "bool", name: "Players", value: true },
+          { type: "bool", name: "Mobs", value: false },
+          { type: "bool", name: "Box", value: true },
+          { type: "bool", name: "Fill", value: true },
+          { type: "bool", name: "Health Bar", value: true },
+          { type: "bool", name: "Names", value: true },
+          { type: "bool", name: "Through Walls", value: true },
+          { type: "num", name: "Outline Width", value: 1.6, min: 0.5, max: 4, step: 0.1, suffix: "" },
+          { type: "color", name: "Player Color", hue: 0.61 },
+          { type: "color", name: "Mob Color", hue: 0.02 }
+        ]
+      },
+      {
+        name: "StorageESP", desc: "Highlights containers, spawners and other block entities.",
+        on: true, key: "", expanded: false, settings: [
+          { type: "num", name: "Max Distance", value: 64, min: 8, max: 256, step: 1, suffix: "m" },
+          { type: "bool", name: "Chests", value: true },
+          { type: "bool", name: "Shulkers", value: true },
+          { type: "bool", name: "Furnaces", value: true },
+          { type: "bool", name: "Spawners", value: true },
+          { type: "bool", name: "Labels", value: false },
+          { type: "color", name: "Chest Color", hue: 0.11 }
+        ]
+      },
+      {
+        name: "Tracer", desc: "Lines from your crosshair to tracked entities.",
+        on: false, key: "T", expanded: false, settings: [
+          { type: "num", name: "Max Distance", value: 64, min: 8, max: 256, step: 1, suffix: "m" },
+          { type: "bool", name: "Players", value: true },
+          { type: "bool", name: "Mobs", value: false },
+          { type: "num", name: "Width", value: 1.2, min: 0.5, max: 3, step: 0.1, suffix: "" },
+          { type: "mode", name: "Start", value: "Center", options: ["Center", "Feet"] },
+          { type: "mode", name: "End", value: "Eyes", options: ["Eyes", "Center"] }
+        ]
+      }
+    ]
+  },
+  {
+    name: "World", color: "#a6e3a1", modules: [
+      {
+        name: "AutoMine", desc: "Continuously mines the block you are looking at.",
+        on: true, key: "M", expanded: true, settings: [
+          { type: "num", name: "Range", value: 4.5, min: 1, max: 6, step: 0.1, suffix: "" },
+          { type: "num", name: "Delay", value: 120, min: 0, max: 500, step: 10, suffix: "ms" },
+          { type: "mode", name: "Filter", value: "All", options: ["All", "Ores", "Logs"] },
+          { type: "bool", name: "Auto Tool", value: true },
+          { type: "bool", name: "Rotate", value: true },
+          { type: "bool", name: "Swing", value: true },
+          { type: "bool", name: "Highlight", value: true }
+        ]
+      }
+    ]
+  },
+  {
+    name: "Client", color: "#cba6f7", modules: [
+      {
+        name: "ClickGUI", desc: "The glass interface.",
+        on: false, key: "RSHIFT", expanded: true, settings: [
+          { type: "num", name: "Scale", value: 1, min: 0.7, max: 1.6, step: 0.05, suffix: "", live: "scale" },
+          { type: "num", name: "Panel Width", value: 210, min: 170, max: 280, step: 5, suffix: "px", live: "panelWidth" },
+          { type: "num", name: "Glass Opacity", value: 0.88, min: 0.25, max: 1, step: 0.01, suffix: "", live: "glass" },
+          { type: "num", name: "Backdrop Dim", value: 0.35, min: 0, max: 0.85, step: 0.01, suffix: "", live: "dim" },
+          { type: "num", name: "Corner Radius", value: 9, min: 2, max: 16, step: 1, suffix: "", live: "radius" },
+          { type: "num", name: "Panel Spacing", value: 12, min: 4, max: 28, step: 1, suffix: "", live: "space" },
+          { type: "bool", name: "Animations", value: true },
+          { type: "bool", name: "Descriptions", value: true },
+          { type: "bool", name: "Rainbow Accent", value: false, live: "rainbow" },
+          { type: "color", name: "Accent", hue: 0.61 }
+        ]
+      }
+    ]
+  }
+];
+
+const root = document.documentElement;
+const panelsEl = document.getElementById("panels");
+const tooltip = document.getElementById("tooltip");
+const counterEl = document.getElementById("counter");
+const searchEl = document.getElementById("search");
+const searchText = document.getElementById("search-text");
+
+const openPanels = new Set(categories.map(c => c.name));
+let query = "";
+let searchFocused = false;
+
+/* ------------------------------------------------------------- helpers */
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+function accentMix(pct) {
+  return `color-mix(in srgb, var(--accent) ${pct}%, transparent)`;
+}
+
+function totalOn() {
+  return categories.reduce((n, c) => n + c.modules.filter(m => m.on).length, 0);
+}
+
+function totalModules() {
+  return categories.reduce((n, c) => n + c.modules.length, 0);
+}
+
+function refreshCounter() {
+  counterEl.textContent = `${totalOn()} / ${totalModules()}`;
+}
+
+function fmt(value, step) {
+  const decimals = (String(step).split(".")[1] || "").length;
+  return decimals ? value.toFixed(decimals) : String(Math.round(value));
+}
+
+/* ----------------------------------------------------------- settings */
+
+function buildSetting(setting) {
+  const wrap = document.createElement("div");
+  wrap.className = "set";
+
+  if (setting.type === "bool") {
+    const row = document.createElement("div");
+    row.className = "set-row";
+    const label = document.createElement("span");
+    label.textContent = setting.name;
+    const sw = document.createElement("div");
+    sw.className = "switch" + (setting.value ? " on" : "");
+    sw.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setting.value = !setting.value;
+      sw.classList.toggle("on", setting.value);
+    });
+    row.append(label, sw);
+    wrap.append(row);
+    return wrap;
+  }
+
+  if (setting.type === "num") {
+    const row = document.createElement("div");
+    row.className = "set-row";
+    const label = document.createElement("span");
+    const value = document.createElement("span");
+    value.className = "set-value";
+    const paint = () => {
+      label.textContent = setting.name;
+      value.textContent = `${fmt(setting.value, setting.step)}${setting.suffix || ""}`;
+    };
+    paint();
+    row.append(label, value);
+
+    const slider = document.createElement("div");
+    slider.className = "slider";
+    const fill = document.createElement("div");
+    fill.className = "fill";
+    const knob = document.createElement("div");
+    knob.className = "knob";
+
+    const paintSlider = () => {
+      const p = (setting.value - setting.min) / (setting.max - setting.min);
+      fill.style.width = `${p * 100}%`;
+      knob.style.left = `${p * 100}%`;
+    };
+
+    const apply = (clientX) => {
+      const rect = slider.getBoundingClientRect();
+      const p = clamp((clientX - rect.left) / rect.width, 0, 1);
+      const raw = setting.min + (setting.max - setting.min) * p;
+      setting.value = clamp(Math.round(raw / setting.step) * setting.step, setting.min, setting.max);
+      paint();
+      paintSlider();
+      if (setting.live) applyLive(setting.live, setting.value);
+    };
+
+    slider.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      slider.setPointerCapture(e.pointerId);
+      apply(e.clientX);
+      const move = (ev) => apply(ev.clientX);
+      const up = () => {
+        slider.removeEventListener("pointermove", move);
+        slider.removeEventListener("pointerup", up);
+      };
+      slider.addEventListener("pointermove", move);
+      slider.addEventListener("pointerup", up);
+    });
+
+    slider.append(fill, knob);
+    wrap.append(row, slider);
+    paintSlider();
+    return wrap;
+  }
+
+  if (setting.type === "mode") {
+    const row = document.createElement("div");
+    row.className = "set-row";
+    const label = document.createElement("span");
+    label.textContent = setting.name;
+    const pill = document.createElement("span");
+    pill.className = "mode";
+    pill.textContent = setting.value;
+    pill.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const i = setting.options.indexOf(setting.value);
+      setting.value = setting.options[(i + 1) % setting.options.length];
+      pill.textContent = setting.value;
+    });
+    row.append(label, pill);
+    wrap.append(row);
+    return wrap;
+  }
+
+  if (setting.type === "color") {
+    const row = document.createElement("div");
+    row.className = "set-row";
+    const label = document.createElement("span");
+    label.textContent = setting.name;
+    row.append(label);
+
+    const hue = document.createElement("div");
+    hue.className = "hue";
+    const marker = document.createElement("div");
+    marker.className = "marker";
+    marker.style.left = `${setting.hue * 100}%`;
+    hue.append(marker);
+
+    const apply = (clientX) => {
+      const rect = hue.getBoundingClientRect();
+      setting.hue = clamp((clientX - rect.left) / rect.width, 0, 1);
+      marker.style.left = `${setting.hue * 100}%`;
+      if (setting.name === "Accent") {
+        root.style.setProperty("--accent", `hsl(${setting.hue * 360} 72% 74%)`);
+        root.style.setProperty("--accent-2", `hsl(${(setting.hue * 360 + 40) % 360} 72% 76%)`);
+      }
+    };
+
+    hue.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      hue.setPointerCapture(e.pointerId);
+      apply(e.clientX);
+      const move = (ev) => apply(ev.clientX);
+      const up = () => {
+        hue.removeEventListener("pointermove", move);
+        hue.removeEventListener("pointerup", up);
+      };
+      hue.addEventListener("pointermove", move);
+      hue.addEventListener("pointerup", up);
+    });
+
+    wrap.append(row, hue);
+    return wrap;
+  }
+
+  return wrap;
+}
+
+/* -------------------------------------------------------------- module */
+
+function buildModule(module) {
+  const el = document.createElement("div");
+  el.className = "module" + (module.on ? " on" : "") + (module.expanded ? " expanded" : "");
+
+  const head = document.createElement("div");
+  head.className = "module-head";
+
+  const dot = document.createElement("span");
+  dot.className = "dot";
+
+  const name = document.createElement("span");
+  name.className = "module-name";
+  name.textContent = module.name;
+
+  const spacer = document.createElement("span");
+  spacer.className = "spacer";
+
+  head.append(dot, name, spacer);
+
+  if (module.key) {
+    const key = document.createElement("span");
+    key.className = "keybind";
+    key.textContent = module.key;
+    head.append(key);
+  }
+
+  const chev = document.createElement("span");
+  chev.className = "chev" + (module.expanded ? " open" : "");
+  chev.addEventListener("click", (e) => {
+    e.stopPropagation();
+    module.expanded = !module.expanded;
+    el.classList.toggle("expanded", module.expanded);
+    chev.classList.toggle("open", module.expanded);
+  });
+  head.append(chev);
+
+  head.addEventListener("click", () => {
+    module.on = !module.on;
+    el.classList.toggle("on", module.on);
+    refreshCounter();
+  });
+
+  head.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    module.key = module.key ? "" : "…";
+    const existing = el.querySelector(".keybind");
+    if (existing) existing.remove();
+    if (module.key) {
+      const key = document.createElement("span");
+      key.className = "keybind";
+      key.textContent = module.key;
+      head.insertBefore(key, chev);
+      setTimeout(() => { key.textContent = "K"; module.key = "K"; }, 500);
+    }
+  });
+
+  head.addEventListener("mouseenter", () => {
+    if (!document.querySelector(".module[data-desc]")) return;
+    tooltip.textContent = module.desc;
+    tooltip.classList.add("show");
+  });
+  head.addEventListener("mousemove", (e) => {
+    tooltip.style.left = `${e.clientX + 14}px`;
+    tooltip.style.top = `${e.clientY + 16}px`;
+  });
+  head.addEventListener("mouseleave", () => tooltip.classList.remove("show"));
+
+  el.append(head);
+
+  if (module.settings && module.settings.length) {
+    const settings = document.createElement("div");
+    settings.className = "settings";
+    module.settings.forEach(s => settings.append(buildSetting(s)));
+    el.append(settings);
+  }
+
+  return el;
+}
+
+/* -------------------------------------------------------------- panels */
+
+function buildPanel(category) {
+  const panel = document.createElement("section");
+  panel.className = "panel";
+  panel.dataset.category = category.name;
+  panel.dataset.expanded = category.modules.some(m => m.expanded) || category.name === "Client";
+
+  const head = document.createElement("div");
+  head.className = "panel-head";
+
+  const title = document.createElement("span");
+  title.className = "panel-title";
+  title.textContent = category.name;
+  title.style.color = panel.classList.contains("collapsed") ? "var(--dim-text)" : "var(--text)";
+
+  const count = document.createElement("span");
+  count.className = "panel-count";
+  count.textContent = category.modules.length;
+
+  const spacer = document.createElement("span");
+  spacer.className = "spacer";
+
+  const chev = document.createElement("span");
+  chev.className = "chev open";
+
+  head.append(title, count, spacer, chev);
+
+  const rows = document.createElement("div");
+  rows.className = "rows";
+  category.modules.forEach(m => rows.append(buildModule(m)));
+
+  panel.append(head, rows);
+  panel._category = category;
+  panel._chev = chev;
+  panel._rows = rows;
+  panel._head = head;
+
+  head.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    toggleCollapse(panel, true);
+  });
+
+  chev.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleCollapse(panel);
+  });
+
+  makeDraggable(panel, head);
+  return panel;
+}
+
+function toggleCollapse(panel, force) {
+  const collapsed = force === true ? true : !panel.classList.contains("collapsed");
+  panel.classList.toggle("collapsed", collapsed);
+  panel._chev.classList.toggle("open", !collapsed);
+}
+
+function makeDraggable(panel, handle) {
+  let startX = 0, startY = 0, originX = 0, originY = 0, dragging = false;
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    dragging = true;
+    panel.classList.add("dragging");
+    startX = e.clientX;
+    startY = e.clientY;
+    const rect = panel.getBoundingClientRect();
+    originX = rect.left;
+    originY = rect.top;
+    panel.style.left = `${rect.left}px`;
+    panel.style.top = `${rect.top}px`;
+    handle.setPointerCapture(e.pointerId);
+  });
+
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = (e.clientX - startX) / currentScale();
+    const dy = (e.clientY - startY) / currentScale();
+    panel.style.left = `${originX + dx}px`;
+    panel.style.top = `${orderY(panel, originY + dy)}px`;
+  });
+
+  handle.addEventListener("pointerup", () => {
+    dragging = false;
+    panel.classList.remove("dragging");
+  });
+}
+
+function orderY(panel, y) {
+  return clamp(y, 60, window.innerHeight - 140);
+}
+
+function currentScale() {
+  return parseFloat(getComputedStyle(root).getPropertyValue("--scale")) || 1;
+}
+
+function layout() {
+  const space = parseFloat(getComputedStyle(root).getPropertyValue("--space")) || 12;
+  const panelW = parseFloat(getComputedStyle(root).getPropertyValue("--panel-w")) || 210;
+  const panels = [...panelsEl.children];
+  const total = panels.length * panelW + (panels.length - 1) * space;
+  const uiWidth = document.getElementById("ui").offsetWidth;
+  const startX = Math.max(16, (uiWidth - total) / 2);
+  panels.forEach((panel, i) => {
+    if (!panel.style.left) {
+      panel.style.left = `${startX + i * (panelW + space)}px`;
+      panel.style.top = "92px";
+    }
+  });
+}
+
+/* ------------------------------------------------------------- live css */
+
+function applyLive(key, value) {
+  switch (key) {
+    case "scale":
+      root.style.setProperty("--scale", value);
+      break;
+    case "panelWidth":
+      root.style.setProperty("--panel-w", `${value}px`);
+      layoutPositions();
+      break;
+    case "glass":
+      root.style.setProperty("--glass-alpha", value);
+      break;
+    case "dim":
+      root.style.setProperty("--dim", value);
+      break;
+    case "radius":
+      root.style.setProperty("--radius", `${value}px`);
+      break;
+    case "space":
+      root.style.setProperty("--space", `${value}px`);
+      layoutPositions();
+      break;
+    case "rainbow":
+      document.body.classList.toggle("rainbow", !!value);
+      break;
+  }
+}
+
+document.body.classList.remove("rainbow");
+
+function layoutPositions() {
+  const space = parseFloat(getComputedStyle(root).getPropertyValue("--space")) || 12;
+  const panelW = parseFloat(getComputedStyle(root).getPropertyValue("--panel-w")) || 210;
+  const uiWidth = document.getElementById("ui").offsetWidth;
+  const panels = [...panelsEl.children];
+  const total = panels.length * panelW + (panels.length - 1) * space;
+  const startX = Math.max(16, (uiWidth - total) / 2);
+  panels.forEach((panel, i) => {
+    if (!panel.dataset.moved) {
+      panel.style.left = `${startX + i * (panelW + space)}px`;
+      panel.style.top = "92px";
+    }
+  });
+}
+
+/* --------------------------------------------------------------- search */
+
+function applySearch() {
+  const q = query.trim().toLowerCase();
+  [...panelsEl.children].forEach(panel => {
+    let matches = 0;
+    panel.querySelectorAll(".module").forEach(module => {
+      const text = module.textContent.toLowerCase();
+      const match = !q || text.includes(q);
+      module.classList.toggle("match", match);
+      if (match) matches++;
+    });
+    panel.classList.toggle("no-match", q.length > 0 && matches === 0);
+    panel.classList.toggle("hidden-rows", q.length > 0);
+  });
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && !searchFocused) {
+    e.preventDefault();
+    searchFocused = true;
+    searchEl.classList.add("focused");
+    return;
+  }
+  if (searchFocused) {
+    if (e.key === "Backspace") {
+      query = query.slice(0, -1);
+    } else if (e.key === "Escape") {
+      query = "";
+      searchFocused = false;
+      searchEl.classList.remove("focused");
+    } else if (e.key.length === 1) {
+      query += e.key;
+    } else {
+      return;
+    }
+    searchText.textContent = query || "Search...";
+    searchText.style.color = query ? "var(--text)" : "var(--muted)";
+    applySearch();
+    e.preventDefault();
+  }
+});
+
+searchEl.addEventListener("click", () => {
+  searchFocused = true;
+  searchEl.classList.add("focused");
+});
+
+/* ----------------------------------------------------------- boot it up */
+
+categories.forEach(category => panelsEl.append(buildPanel(category)));
+layout();
+refreshCounter();
+applyLive("scale", 1);
+applyLive("panelWidth", 210);
+applyLive("glass", 0.88);
+applyLive("dim", 0.35);
+applyLive("radius", 9);
+applyLive("space", 12);
+
+/* rainbow accent */
+let hue = 0.61;
+setInterval(() => {
+  if (!document.body.classList.contains("rainbow")) return;
+  hue = (hue + 0.0025) % 1;
+  root.style.setProperty("--accent", `hsl(${hue * 360} 68% 74%)`);
+  root.style.setProperty("--accent-2", `hsl(${(hue * 360 + 35) % 360} 68% 76%)`);
+}, 40);
+
+/* keep panels inside the viewport on resize */
+window.addEventListener("resize", () => {
+  [...panelsEl.children].forEach(panel => {
+    const rect = panel.getBoundingClientRect();
+    if (rect.right > window.innerWidth) {
+      panel.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
+    }
+  });
+  layoutPositions();
+});
+</script>
+</body>
+</html>

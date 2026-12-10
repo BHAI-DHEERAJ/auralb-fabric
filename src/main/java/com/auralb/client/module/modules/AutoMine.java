@@ -8,7 +8,7 @@ import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.util.RotationUtil;
 import com.auralb.client.util.WorldRenderUtil;
 import net.minecraft.block.BlockState;
-import net.minecraft.client.render.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Hand;

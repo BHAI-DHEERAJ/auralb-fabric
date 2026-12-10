@@ -8,7 +8,7 @@ import com.auralb.client.module.modules.Tracer;
 import com.auralb.client.module.modules.TriggerBot;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 

@@ -4,7 +4,7 @@ import com.auralb.client.AuraLB;
 import com.auralb.client.setting.Setting;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;

@@ -8,7 +8,7 @@ import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.util.ColorUtil;
 import com.auralb.client.util.TextRender;
 import com.auralb.client.util.WorldRenderUtil;
-import net.minecraft.client.render.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
