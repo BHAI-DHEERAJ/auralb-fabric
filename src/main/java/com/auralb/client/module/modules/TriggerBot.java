@@ -25,6 +25,7 @@ public class TriggerBot extends Module {
     private final BoolSetting swing = add(new BoolSetting("Swing", true));
     private final BoolSetting rotate = add(new BoolSetting("Rotate", false));
     private final BoolSetting ignoreInvisible = add(new BoolSetting("Ignore Invisible", true));
+    private final BoolSetting onlyReady = add(new BoolSetting("Only Ready", true));
     private final ModeSetting priority = add(new ModeSetting("Priority", "Crosshair", "Crosshair", "Health", "Distance"));
 
     private long nextHit;
@@ -45,6 +46,10 @@ public class TriggerBot extends Module {
             return;
         }
         if (mc().currentScreen != null || mc().player.isDead()) {
+            return;
+        }
+        // 1.9+ combat: never swing before the cooldown bar is full.
+        if (onlyReady.get() && mc().player.getAttackCooldownProgress(0f) < 0.92f) {
             return;
         }
         if (weaponOnly.get()) {

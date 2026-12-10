@@ -9,6 +9,9 @@
   ],
   "license": "MIT",
   "environment": "client",
+  "mixins": [
+    "auralb.mixins.json"
+  ],
   "entrypoints": {
     "client": [
       "com.auralb.client.AuraLB"

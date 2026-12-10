@@ -13,6 +13,9 @@ one-line version switch for newer drops — see [Version](#version).
 | **AutoMine** | World | Keeps mining the looked-at block, auto-switches to the best tool, highlights the target. |
 | **ESP** | Render | Boxes, fill, health bars and billboard names for players/mobs. |
 | **StorageESP** | Render | Highlights chests, shulkers, furnaces, spawners and other containers with per-type colours. |
+| **Fullbright** | Render | Night-vision lightmap override (or vanilla gamma max) so caves are readable. |
+| **Freecam** | Render | Detached mouse-look camera with WASD/Space/Shift flight and a leash distance. |
+| **Nametags** | Render | Distance-scaled plates with coloured health, distance and optional background. |
 | **Tracer** | Render | Lines from the crosshair to tracked entities. |
 | **ClickGUI** | Client | The glass interface itself. |
 
@@ -71,7 +74,9 @@ src/main/java/com/auralb/client
 ├── AuraLB.java              entrypoint, event wiring
 ├── config/                  JSON config, debounced save
 ├── module/                  Module base, categories, manager
-│   └── modules/             TriggerBot, AutoMine, ESP, StorageESP, Tracer, ClickGUI
+│   └── modules/             TriggerBot, AutoMine, ESP, StorageESP, Tracer, Fullbright,
+│                            Freecam, Nametags, ClickGUI
+├── mixin/                   Camera + Mouse hooks for freecam
 ├── setting/                 bool / number / mode / colour settings
 ├── ui/                      ClickGuiScreen, Render2D, Theme
 └── util/                    colour, animation, rotation, world render, text

@@ -42,6 +42,7 @@ public abstract class Setting<T> {
     public void set(T value) {
         this.value = value;
         onChanged();
+        com.auralb.client.AuraLB.markDirty();
     }
 
     protected void onChanged() {
