@@ -22,7 +22,7 @@ public abstract class MouseMixin {
     private double cursorDeltaY;
 
     @Inject(method = "updateMouse", at = @At("TAIL"))
-    private void auralb$freecamLook(CallbackInfo ci) {
+    private void auralb$freecamLook(double timeDelta, CallbackInfo ci) {
         Freecam freecam = Freecam.active();
         if (freecam == null || !freecam.isEnabled() || !freecam.isMouseLook()) {
             return;

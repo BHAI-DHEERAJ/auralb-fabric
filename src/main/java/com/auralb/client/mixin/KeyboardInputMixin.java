@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class KeyboardInputMixin {
 
     @Inject(method = "tick", at = @At("TAIL"))
-    private void auralb$freezeInput(boolean slowDown, float slowDownFactor, CallbackInfo ci) {
+    private void auralb$freezeInput(CallbackInfo ci) {
         Freecam freecam = Freecam.active();
         if (freecam == null || !freecam.isEnabled() || !freecam.isFreezing()) {
             return;
