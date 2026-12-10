@@ -20,10 +20,12 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
-processResources {
-    inputs.property "version", project.version
+def modVersion = project.version.toString()
+
+def processResources = tasks.named('processResources', ProcessResources) {
+    inputs.property "version", modVersion
     filesMatching("fabric.mod.json") {
-        expand "version": project.version
+        expand "version": modVersion
     }
 }
 
@@ -39,8 +41,10 @@ tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
 }
 
-jar {
+def archivesName = project.base.archivesName.get()
+
+def jar = tasks.named('jar', Jar) {
     from("LICENSE") {
-        rename { "${it}_${project.base.archivesName.get()}" }
+        rename { "${it}_${archivesName}" }
     }
 }
