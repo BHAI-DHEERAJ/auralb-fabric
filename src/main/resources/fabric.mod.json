@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "auralb",
+  "version": "${version}",
+  "name": "AuraLB",
+  "description": "Modern, glass-themed Fabric utility client for SMP: TriggerBot, ESP, StorageESP, AutoMine, Tracer and a resizable ClickGUI.",
+  "authors": [
+    "AuraLB"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.auralb.client.AuraLB"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": ">=1.21.4",
+    "java": ">=21"
+  }
+}
