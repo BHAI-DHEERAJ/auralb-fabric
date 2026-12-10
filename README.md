@@ -1,9 +1,9 @@
 # AuraLB
 
-Modern glass-themed Fabric utility client for SMP. Built for **Minecraft 1.21.4** (Yarn `1.21.4+build.8`) with a
+Modern glass-themed Fabric utility client for SMP. Built for **Minecraft 26.3** (unobfuscated, Fabric Loader 0.20.1) with a
 one-line version switch for newer drops — see [Version](#version).
 
-![fabric](https://img.shields.io/badge/loader-Fabric-blue) ![mc](https://img.shields.io/badge/minecraft-1.21.4-green) ![java](https://img.shields.io/badge/java-21-orange)
+![fabric](https://img.shields.io/badge/loader-Fabric-blue) ![mc](https://img.shields.io/badge/minecraft-26.3-green) ![java](https://img.shields.io/badge/java-25-orange)
 
 ## Modules
 
@@ -35,7 +35,7 @@ Default open key: **Right Shift**. `Esc` or Right Shift closes (the GUI does not
 
 ## Build
 
-Requires JDK 21.
+Requires JDK 25 (Minecraft 26.x targets Java 25). The Gradle wrapper pins Gradle 9.8.2 and Loom 1.19.7.
 
 ```bash
 ./gradlew build
@@ -58,16 +58,26 @@ Config lives at `.minecraft/config/auralb.json` and is written automatically (de
 `gradle.properties` is the only place versions live:
 
 ```properties
-minecraft_version=1.21.4
-yarn_mappings=1.21.4+build.8
-loader_version=0.16.10
-fabric_version=0.114.0+1.21.4
+minecraft_version=26.3
+loader_version=0.20.1
+loom_version=1.19.7
+fabric_api_version=0.169.0+26.3
 ```
 
-To retarget a newer Minecraft build, point `minecraft_version` / `yarn_mappings` / `fabric_version` at the
-matching published values and fix any compile drift. `1.26.3` is not a published Minecraft release, loader target or Yarn mapping set, so
-this build pins the newest stable surface (`1.21.4`) and declares `>=1.21.4 <1.21.5` in `fabric.mod.json`.
-Retargeting is one edit in `gradle.properties` plus whatever the compiler asks for.
+Minecraft 26.x ships **unobfuscated**, so there are no Yarn mappings and no remapping step: the build uses the
+`net.fabricmc.fabric-loom` plugin with plain `implementation` dependencies. To retarget a newer drop, point
+`minecraft_version` / `fabric_api_version` at the matching published values (and bump `loader_version` if needed),
+then fix any compile drift. `fabric.mod.json` declares `>=26.3 <26.4` and Java 25.
+
+26.x render details this port handles:
+
+- World drawing goes through `LevelExtractionEvents` / `LevelRenderEvents` plus `StagedVertexBuffer` and custom
+  `RenderPipeline`s; the old immediate-mode buffer path no longer exists. Through-walls ESP uses a pipeline with
+  depth testing disabled.
+- HUD overlays register through `HudElementRegistry`; nametags are projected from world space and drawn in the HUD
+  pass with a rounded glass background.
+- Screens draw with `GuiGraphicsExtractor` (`extractRenderState`) and SDL-based input events (`KeyEvent`,
+  `MouseButtonEvent`, `CharacterEvent`); GLFW and `DrawContext` are gone.
 
 ## Layout
 
@@ -91,7 +101,7 @@ src/main/java/com/auralb/client
 - All loops over world data are bounded by a configurable distance and a per-frame entity cap inherited from
   the client's entity list; chunk scans are cached and refreshed every 20 ticks.
 - Module failures are contained per-module so a bad tick never kills the client loop.
-- Freecam is driven by three small mixins (`Camera`, `Mouse`, `KeyboardInput`) declared with
+- Freecam is driven by three small mixins (`Camera`, `MouseHandler`, `ClientInput`) declared with
   `required: false` and `defaultRequire: 0`, so an unmapped injector degrades to "freecam does nothing"
   instead of crashing the game.
 - Config saves on a 2s debounce and again on client shutdown.
