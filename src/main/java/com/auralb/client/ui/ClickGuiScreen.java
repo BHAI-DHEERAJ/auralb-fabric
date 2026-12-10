@@ -84,6 +84,8 @@ public class ClickGuiScreen extends Screen {
         resetLayout();
         for (Panel panel : panels) {
             panel.anim.snap(config.isAnimated() ? 0f : 1f);
+            // The animation must know where it is heading, otherwise it stays closed forever.
+            panel.anim.set(1f);
             panel.y = Math.min(panel.y, vh - 160);
             panel.x = Math.min(panel.x, vw - config.getPanelWidth().getFloat() - 4);
         }
