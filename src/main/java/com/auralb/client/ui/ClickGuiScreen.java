@@ -79,6 +79,7 @@ public class ClickGuiScreen extends Screen {
         vh = height / scale;
         resetLayout();
         for (Panel panel : panels) {
+            panel.anim.snap(config.isAnimated() ? 0f : 1f);
             panel.y = Math.min(panel.y, vh - 160);
             panel.x = Math.min(panel.x, vw - config.getPanelWidth().getFloat() - 4);
         }
@@ -263,13 +264,14 @@ public class ClickGuiScreen extends Screen {
         float maxScroll = Math.max(0f, contentHeight - viewHeight);
         panel.scroll = Math.max(0f, Math.min(panel.scroll, maxScroll));
 
-        Render2D.enableScissor(context, panel.x, viewTop, pw, viewHeight);
-        float y = viewTop - panel.scroll;
+        Render2D.enableScissor(context, panel.x * scale, viewTop * scale, pw * scale, viewHeight * scale);
+        float y = viewTop - panel.scroll + PAD;
+        float viewBottom = viewTop + viewHeight;
         for (Module module : list) {
             if (!module.isVisible()) {
                 continue;
             }
-            y = drawModuleRow(context, panel, module, y, pw, mx, my, accent);
+            y = drawModuleRow(context, panel, module, y, pw, mx, my, accent, viewTop, viewBottom);
         }
         Render2D.disableScissor(context);
 
@@ -285,7 +287,16 @@ public class ClickGuiScreen extends Screen {
     }
 
     private float drawModuleRow(DrawContext context, Panel panel, Module module, float y, float pw,
-                                float mx, float my, int accent) {
+                                float mx, float my, int accent, float viewTop, float viewBottom) {
+        if (y + ROW_H < viewTop - 4 || y > viewBottom + 4) {
+            float skipped = ROW_H;
+            if (expanded.contains(module)) {
+                for (Setting<?> setting : module.getSettings()) {
+                    skipped += setting.isVisible() ? settingHeight(setting) : 0;
+                }
+            }
+            return y + skipped;
+        }
         float x = panel.x + PAD;
         float w = pw - PAD * 2;
         boolean hovered = inside(mx, my, x, y + 2, w, ROW_H - 4);
@@ -449,23 +460,29 @@ public class ClickGuiScreen extends Screen {
             h += ROW_H;
             if (expanded.contains(module)) {
                 for (Setting<?> setting : module.getSettings()) {
-                    if (!setting.isVisible()) {
-                        continue;
-                    }
-                    if (setting instanceof BoolSetting) {
-                        h += 21;
-                    } else if (setting instanceof NumberSetting) {
-                        h += 30;
-                    } else if (setting instanceof ModeSetting) {
-                        h += 22;
-                    } else if (setting instanceof ColorSetting) {
-                        h += 30;
+                    if (setting.isVisible()) {
+                        h += settingHeight(setting);
                     }
                 }
             }
         }
-        h += PAD;
-        return h;
+        return h + PAD;
+    }
+
+    private static float settingHeight(Setting<?> setting) {
+        if (setting instanceof BoolSetting) {
+            return 21f;
+        }
+        if (setting instanceof NumberSetting) {
+            return 30f;
+        }
+        if (setting instanceof ModeSetting) {
+            return 22f;
+        }
+        if (setting instanceof ColorSetting) {
+            return 30f;
+        }
+        return 20f;
     }
 
     private List<Module> visibleModules(Category category) {
@@ -491,16 +508,21 @@ public class ClickGuiScreen extends Screen {
         float mx = (float) mouseX / scale;
         float my = (float) mouseY / scale;
 
+        boolean wasFocused = searchFocused;
+        searchFocused = false;
+        if (button == 1) {
+            bindingModule = null;
+        }
+
         for (int i = zones.size() - 1; i >= 0; i--) {
             Zone zone = zones.get(i);
             if (inside(mx, my, zone.x(), zone.y(), zone.w(), zone.h())) {
                 zone.action().accept(button);
-                if (button == 0) {
-                    searchFocused = false;
-                    bindingModule = null;
-                }
                 return true;
             }
+        }
+        if (wasFocused && button == 0) {
+            searchFocused = false;
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
