@@ -176,6 +176,7 @@
     border: 1px solid var(--border);
     box-shadow:
       0 26px 60px -24px rgba(0, 0, 0, .95),
+      0 0 70px -34px color-mix(in srgb, var(--accent) 70%, transparent),
       inset 0 1px 0 rgba(255, 255, 255, .07);
     backdrop-filter: blur(18px) saturate(140%);
     overflow: hidden;
@@ -268,7 +269,8 @@
   }
 
   .module-head {
-    height: 20px;
+    cursor: pointer;
+    height: 21px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -333,7 +335,7 @@
 
   .set {
     margin-top: 6px;
-    font-size: 9.5px;
+    font-size: 9px;
     color: var(--dim-text);
   }
 
@@ -341,8 +343,21 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    height: 16px;
+    gap: 6px;
+    height: 14px;
+    line-height: 14px;
+  }
+
+  .set-row > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .set-value {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
 
   .switch {
@@ -438,14 +453,16 @@
   /* ------------------------------------------------------------ footer */
 
   .footer {
-    position: absolute;
+    position: fixed;
     left: 50%;
-    bottom: 18px;
-    transform: translateX(-50%);
+    bottom: 16px;
+    transform: translateX(-50%) scale(var(--scale, 1));
+    transform-origin: bottom center;
     font-size: 9.5px;
     letter-spacing: .3px;
     color: var(--muted);
     white-space: nowrap;
+    pointer-events: none;
   }
 
   .footer b { color: var(--dim-text); font-weight: 500; }
@@ -503,11 +520,11 @@
     <div class="search" id="search"><span id="search-text">Search...</span></div>
   </div>
   <div id="panels"></div>
-  <div class="footer">drag headers · scroll lists · right-click a row to bind · <b>RSHIFT</b> close</div>
 </div>
 
+<div class="footer">drag headers · scroll lists · right-click a row to bind · <b>RSHIFT</b> close · <b>/</b> search</div>
+
 <div class="tooltip" id="tooltip"></div>
-<div class="hint">press <code>/</code> to search · drag the <b>Scale</b> slider in Client</div>
 
 <script>
 const categories = [
@@ -593,7 +610,7 @@ const categories = [
       {
         name: "ClickGUI", desc: "The glass interface.",
         on: false, key: "RSHIFT", expanded: true, settings: [
-          { type: "num", name: "Scale", value: 1, min: 0.7, max: 1.6, step: 0.05, suffix: "", live: "scale" },
+          { type: "num", name: "Scale", value: 1.25, min: 0.7, max: 1.6, step: 0.05, suffix: "", live: "scale" },
           { type: "num", name: "Panel Width", value: 210, min: 170, max: 280, step: 5, suffix: "px", live: "panelWidth" },
           { type: "num", name: "Glass Opacity", value: 0.88, min: 0.25, max: 1, step: 0.01, suffix: "", live: "glass" },
           { type: "num", name: "Backdrop Dim", value: 0.35, min: 0, max: 0.85, step: 0.01, suffix: "", live: "dim" },
@@ -974,7 +991,7 @@ function layout() {
   panels.forEach((panel, i) => {
     if (!panel.style.left) {
       panel.style.left = `${startX + i * (panelW + space)}px`;
-      panel.style.top = "92px";
+      panel.style.top = "104px";
     }
   });
 }
@@ -1021,7 +1038,7 @@ function layoutPositions() {
   panels.forEach((panel, i) => {
     if (!panel.dataset.moved) {
       panel.style.left = `${startX + i * (panelW + space)}px`;
-      panel.style.top = "92px";
+      panel.style.top = "104px";
     }
   });
 }
@@ -1079,7 +1096,7 @@ searchEl.addEventListener("click", () => {
 categories.forEach(category => panelsEl.append(buildPanel(category)));
 layout();
 refreshCounter();
-applyLive("scale", 1);
+applyLive("scale", 1.25);
 applyLive("panelWidth", 210);
 applyLive("glass", 0.88);
 applyLive("dim", 0.35);
