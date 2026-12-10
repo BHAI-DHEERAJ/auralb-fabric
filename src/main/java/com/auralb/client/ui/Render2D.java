@@ -44,26 +44,17 @@ public final class Render2D {
     public static void roundedGradient(DrawContext context, float x, float y, float w, float h,
                                        float radius, int topColor, int bottomColor) {
         int steps = Math.max(1, Math.round(h));
+        int r = (int) Math.max(0, Math.min(radius, Math.min(w, h) / 2f));
         for (int i = 0; i < steps; i++) {
             float t = steps == 1 ? 0f : i / (float) (steps - 1);
             int color = ColorUtil.lerp(topColor, bottomColor, t);
-            float rowRadius = radius;
-            if (i < radius) {
-                int inset = inset(i, (int) radius);
-                rowRadius = 0;
-                context.fill((int) x + inset, (int) y + i,
-                        (int) (x + w) - inset, (int) y + i + 1, color);
-            } else if (i >= steps - radius) {
-                int mirror = steps - 1 - i;
-                int inset = inset(mirror, (int) radius);
-                context.fill((int) x + inset, (int) y + i,
-                        (int) (x + w) - inset, (int) y + i + 1, color);
-            } else {
-                context.fill((int) x, (int) y + i, (int) (x + w), (int) y + i + 1, color);
+            int inset = 0;
+            if (i < r) {
+                inset = inset(i, r);
+            } else if (i >= steps - r) {
+                inset = inset(steps - 1 - i, r);
             }
-            if (rowRadius > 0) {
-                roundedRect(context, x, y + i, w, 1, 0, color);
-            }
+            context.fill((int) x + inset, (int) y + i, (int) (x + w) - inset, (int) y + i + 1, color);
         }
     }
 

@@ -428,10 +428,11 @@ public class ClickGuiScreen extends Screen {
             float barH = 6;
             int left = ColorUtil.withAlpha(color.getArgb(), 0.95f);
             Render2D.roundedRect(context, x, barY, w, barH, barH / 2f, 0x33FFFFFF);
-            for (int i = 0; i < w; i++) {
-                float hue = i / w;
-                int c = ColorUtil.hsv(hue, 0.72f, 1f);
-                Render2D.rect(context, x + i, barY, 1, barH, ColorUtil.withAlpha(c, 0.9f));
+            int segments = 20;
+            float segmentW = w / segments;
+            for (int i = 0; i < segments; i++) {
+                int c = ColorUtil.withAlpha(ColorUtil.hsv(i / (float) segments, 0.72f, 1f), 0.92f);
+                Render2D.rect(context, x + i * segmentW, barY, segmentW + 1, barH, c);
             }
             Render2D.roundedRect(context, x, barY, 3, barH, 1.5f, left);
             zones.add(new Zone(x - 2, y, w + 4, 28, button -> {
