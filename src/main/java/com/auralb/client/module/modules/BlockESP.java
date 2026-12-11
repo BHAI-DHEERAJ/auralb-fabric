@@ -165,7 +165,7 @@ public class BlockESP extends Module {
         add("Target Block", Blocks.TARGET, 0xFFFF69B4);
         add("Trapped Chest", Blocks.TRAPPED_CHEST, 0xFF40E0D0);
         add("Daylight Detector", Blocks.DAYLIGHT_DETECTOR, 0xFFFFDB58);
-        add("Lightning Rod", Blocks.LIGHTNING_ROD, 0xFF4B0082);
+        add("Lightning Rod", Blocks.LIGHTNING_ROD.weathering().unaffected(), 0xFF4B0082);
         add("Redstone Lamp", Blocks.REDSTONE_LAMP, 0xFFFFFDD0);
         add("Note Block", Blocks.NOTE_BLOCK, 0xFFFF00FF);
         add("Calibrated Sculk Sensor", Blocks.CALIBRATED_SCULK_SENSOR, 0xFF7FFFD4);
@@ -251,8 +251,8 @@ public class BlockESP extends Module {
         Vec3 eye = mc().player.position();
 
         int radius = (int) Math.ceil(max / 16.0);
-        int centerX = mc().player.chunkPosition().x;
-        int centerZ = mc().player.chunkPosition().z;
+        int centerX = mc().player.chunkPosition().x();
+        int centerZ = mc().player.chunkPosition().z();
 
         for (int dx = -radius; dx <= radius && found.size() < MAX_BOXES; dx++) {
             for (int dz = -radius; dz <= radius && found.size() < MAX_BOXES; dz++) {
