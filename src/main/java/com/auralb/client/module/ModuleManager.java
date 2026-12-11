@@ -1,6 +1,7 @@
 package com.auralb.client.module;
 
 import com.auralb.client.module.modules.AutoMine;
+import com.auralb.client.module.modules.BlockESP;
 import com.auralb.client.module.modules.ClickGuiModule;
 import com.auralb.client.module.modules.ESP;
 import com.auralb.client.module.modules.Freecam;
@@ -43,6 +44,7 @@ public final class ModuleManager {
         register(new Freecam());
         register(new Nametags());
         register(new StorageESP());
+        register(new BlockESP());
         register(new Tracer());
         register(new Hud());
         register(new ClickGuiModule());

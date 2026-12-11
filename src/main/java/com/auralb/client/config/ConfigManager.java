@@ -59,6 +59,10 @@ public final class ConfigManager {
                 }
             }
             entry.add("settings", settings);
+            JsonObject extra = module.saveExtra();
+            if (extra != null) {
+                entry.add("extra", extra);
+            }
             modules.add(module.getName(), entry);
         }
         root.add("modules", modules);
@@ -104,6 +108,13 @@ public final class ConfigManager {
                             } catch (Throwable ignored) {
                             }
                         }
+                    }
+                }
+
+                if (entry.has("extra") && entry.get("extra").isJsonObject()) {
+                    try {
+                        module.loadExtra(entry.getAsJsonObject("extra"));
+                    } catch (Throwable ignored) {
                     }
                 }
 

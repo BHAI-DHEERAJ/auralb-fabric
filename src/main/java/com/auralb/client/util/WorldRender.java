@@ -1,76 +1,75 @@
 package com.auralb.client.util;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.DynamicGpuData;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.StagedVertexBuffer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalDouble;
 
 /**
  * 3D drawing for 26.3.
  *
- * <p>Minecraft 26.x split rendering into extraction and drawing phases and removed the old
- * immediate-mode {@code BufferRenderer} path. Every frame this class collects camera-relative
- * quads, then uploads them through a {@link StagedVertexBuffer} and executes them with a
- * {@code RenderPass} of our own. Two pipelines are used: one that respects the depth buffer
- * (occluded by terrain) and one with depth testing disabled, for through-walls ESP.</p>
+ * <p>26.x renders the level through a frame graph: the main render pass is already open while the
+ * level render events fire, so uploading our own vertex buffers there is illegal
+ * ("Close the existing render pass before performing additional commands"). Instead the geometry is
+ * submitted through the level's {@link SubmitNodeCollector} during the collection phase, which lets
+ * vanilla batch, upload and draw it inside the pass for us.</p>
+ *
+ * <p>Two render types are registered: one that respects the depth buffer, and one with the depth
+ * test disabled for through-walls ESP.</p>
  */
 public final class WorldRender {
 
-    private static RenderPipeline depthPipeline;
-    private static RenderPipeline xrayPipeline;
-
-    private static StagedVertexBuffer depthBuffer;
-    private static StagedVertexBuffer xrayBuffer;
-
-    private static final Vector4f COLOR_MODULATOR = new Vector4f(1f, 1f, 1f, 1f);
-    private static final Vector3f MODEL_OFFSET = new Vector3f();
-    private static final Matrix4f TEXTURE_MATRIX = new Matrix4f();
+    private static RenderType depthType;
+    private static RenderType xrayType;
 
     private WorldRender() {
     }
 
     public static void init() {
-        depthPipeline = RenderPipelines.register(RenderPipeline
+        RenderPipeline depthPipeline = RenderPipelines.register(RenderPipeline
                 .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath("auralb", "pipeline/esp_respect_depth"))
+                .withLocation(Identifier.fromNamespaceAndPath("auralb", "pipeline/overlay_respect_depth"))
                 .build());
 
-        xrayPipeline = RenderPipelines.register(RenderPipeline
+        RenderPipeline xrayPipeline = RenderPipelines.register(RenderPipeline
                 .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath("auralb", "pipeline/esp_through_walls"))
+                .withLocation(Identifier.fromNamespaceAndPath("auralb", "pipeline/overlay_through_walls"))
                 .withDepthStencilState(Optional.empty())
                 .build());
 
-        depthBuffer = new StagedVertexBuffer(() -> "AuraLB world depth", RenderType.SMALL_BUFFER_SIZE);
-        xrayBuffer = new StagedVertexBuffer(() -> "AuraLB world xray", RenderType.SMALL_BUFFER_SIZE);
+        depthType = createRenderType("auralb:overlay_respect_depth", depthPipeline);
+        xrayType = createRenderType("auralb:overlay_through_walls", xrayPipeline);
+    }
+
+    /**
+     * {@code RenderType.create} is package private, so it is called reflectively once at startup.
+     * If that ever fails the vanilla debug box type is used and ESP simply respects the depth buffer.
+     */
+    private static RenderType createRenderType(String name, RenderPipeline pipeline) {
+        try {
+            Method create = RenderType.class.getDeclaredMethod("create", String.class, RenderSetup.class);
+            create.setAccessible(true);
+            return (RenderType) create.invoke(null, name, RenderSetup.builder(pipeline).createRenderSetup());
+        } catch (Throwable throwable) {
+            com.auralb.client.AuraLB.LOGGER.warn("Could not create render type {}; falling back to debug boxes", name);
+            return null;
+        }
     }
 
     public static Frame begin(LevelRenderContext context) {
@@ -111,7 +110,7 @@ public final class WorldRender {
             if ((color >>> 24) == 0) {
                 return;
             }
-            double t = Math.max(0.008, width * 0.008);
+            double t = Math.max(0.006, width * 0.006);
             double x1 = box.minX, y1 = box.minY, z1 = box.minZ;
             double x2 = box.maxX, y2 = box.maxY, z2 = box.maxZ;
 
@@ -147,7 +146,7 @@ public final class WorldRender {
             if (side.lengthSqr() < 1.0E-7) {
                 side = new Vec3(0.01, 0.0, 0.0);
             } else {
-                side = side.normalize().scale(Math.max(0.008, width * 0.01));
+                side = side.normalize().scale(Math.max(0.008, width * 0.008));
             }
             addQuad(from.add(side), from.subtract(side), to.subtract(side), to.add(side),
                     color, throughWalls);
@@ -208,102 +207,43 @@ public final class WorldRender {
             HudText.beginFrame(context.levelState().cameraRenderState);
 
             PoseStack pose = context.poseStack();
+            SubmitNodeCollector collector = context.submitNodeCollector();
+
             pose.pushPose();
             pose.translate(-camera.x, -camera.y, -camera.z);
-            Matrix4fc matrix = pose.last().pose();
-
-            draw(depthQuads, depthPipeline, depthBuffer, matrix);
-            draw(xrayQuads, xrayPipeline, xrayBuffer, matrix);
-
+            submit(collector, pose, depthQuads, depthType);
+            submit(collector, pose, xrayQuads, xrayType);
             pose.popPose();
         }
-    }
 
-    private static void draw(List<Quad> quads, RenderPipeline pipeline, StagedVertexBuffer buffer,
-                             Matrix4fc matrix) {
-        if (quads.isEmpty() || pipeline == null || buffer == null) {
-            return;
-        }
-        VertexFormat format = pipeline.getVertexFormatBinding(0);
-        PrimitiveTopology topology = pipeline.getPrimitiveTopology();
-        if (format == null || topology == null) {
-            return;
-        }
-        boolean lines = topology == PrimitiveTopology.LINES
-                || topology == PrimitiveTopology.DEBUG_LINES
-                || topology == PrimitiveTopology.DEBUG_LINE_STRIP;
-
-        VertexSorting sorting = topology == PrimitiveTopology.QUADS
-                ? RenderSystem.getProjectionType().vertexSorting() : null;
-
-        StagedVertexBuffer.Draw draw = buffer.appendDraw(format, topology, sorting);
-        VertexConsumer builder = buffer.getVertexBuilder(draw);
-
-        for (Quad quad : quads) {
-            int color = quad.color;
-            float alpha = ((color >>> 24) & 0xFF) / 255f;
-            float red = ((color >>> 16) & 0xFF) / 255f;
-            float green = ((color >>> 8) & 0xFF) / 255f;
-            float blue = (color & 0xFF) / 255f;
-
-            if (lines) {
-                vertex(builder, matrix, quad.a, red, green, blue, alpha);
-                vertex(builder, matrix, quad.b, red, green, blue, alpha);
-                continue;
+        private static void submit(SubmitNodeCollector collector, PoseStack pose, List<Quad> quads,
+                                   RenderType type) {
+            if (quads.isEmpty() || collector == null) {
+                return;
             }
-            vertex(builder, matrix, quad.a, red, green, blue, alpha);
-            vertex(builder, matrix, quad.b, red, green, blue, alpha);
-            vertex(builder, matrix, quad.c, red, green, blue, alpha);
-            vertex(builder, matrix, quad.d, red, green, blue, alpha);
-            if (topology == PrimitiveTopology.TRIANGLES) {
-                vertex(builder, matrix, quad.a, red, green, blue, alpha);
-                vertex(builder, matrix, quad.c, red, green, blue, alpha);
-                vertex(builder, matrix, quad.d, red, green, blue, alpha);
-            }
+            RenderType renderType = type != null ? type : RenderTypes.debugFilledBox();
+            List<Quad> snapshot = List.copyOf(quads);
+            collector.submitCustomGeometry(pose, renderType, (poseEntry, vertices) -> {
+                for (Quad quad : snapshot) {
+                    vertex(vertices, poseEntry, quad.a, quad.color);
+                    vertex(vertices, poseEntry, quad.b, quad.color);
+                    vertex(vertices, poseEntry, quad.c, quad.color);
+                    vertex(vertices, poseEntry, quad.d, quad.color);
+                }
+            });
         }
 
-        buffer.upload();
-        StagedVertexBuffer.ExecuteInfo info = buffer.getExecuteInfo(draw);
-        if (info != null) {
-            execute(pipeline, info);
-        }
-        buffer.endFrame();
-    }
-
-    private static void vertex(VertexConsumer builder, Matrix4fc matrix, Vec3 position,
-                               float red, float green, float blue, float alpha) {
-        builder.addVertex(matrix, (float) position.x, (float) position.y, (float) position.z)
-                .setColor(red, green, blue, alpha);
-    }
-
-    private static void execute(RenderPipeline pipeline, StagedVertexBuffer.ExecuteInfo info) {
-        Minecraft client = Minecraft.getInstance();
-        RenderTarget target = client.gameRenderer.mainRenderTarget();
-        GpuTextureView colorTexture = target.getColorTextureView();
-        if (colorTexture == null) {
-            return;
-        }
-
-        DynamicGpuData uniforms = RenderSystem.getDynamicUniforms();
-        GpuBufferSlice dynamicTransforms = uniforms.writeTransform(
-                RenderSystem.getModelViewMatrixCopy(), COLOR_MODULATOR, MODEL_OFFSET, TEXTURE_MATRIX);
-
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-        try (RenderPass pass = encoder.createRenderPass(
-                () -> "AuraLB world overlay",
-                colorTexture,
-                Optional.empty(),
-                target.getDepthTextureView(),
-                OptionalDouble.empty())) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.setUniform("DynamicTransforms", dynamicTransforms);
-            pass.setVertexBuffer(0, info.vertexBuffer().slice());
-            pass.setIndexBuffer(info.indexBuffer(), info.indexType());
-            pass.drawIndexed(info.indexCount(), 1, info.firstIndex(), info.baseVertex(), 0);
+        private static void vertex(VertexConsumer vertices, PoseStack.Pose pose, Vec3 position, int color) {
+            vertices.addVertex(pose, (float) position.x, (float) position.y, (float) position.z)
+                    .setColor(color);
         }
     }
 
     private record Quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, int color) {
+    }
+
+    /** Kept so callers can still translate with the camera matrix if they need to. */
+    public static Matrix4fc cameraRelative(Matrix4fc matrix) {
+        return matrix;
     }
 }

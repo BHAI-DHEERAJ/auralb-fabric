@@ -115,6 +115,14 @@ public abstract class Module {
     public void onHudRender(GuiGraphicsExtractor graphics, float tickDelta) {
     }
 
+    /** Extra state that does not fit the flat setting list (e.g. per-block tables). */
+    public com.google.gson.JsonObject saveExtra() {
+        return null;
+    }
+
+    public void loadExtra(com.google.gson.JsonObject object) {
+    }
+
     protected static String keyName(int key) {
         try {
             return InputConstants.Type.KEYBOARD.getOrCreate(key).getDisplayName().getString();

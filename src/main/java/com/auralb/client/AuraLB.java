@@ -62,8 +62,9 @@ public final class AuraLB implements ClientModInitializer {
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> config.save());
 
-        // 26.x: world geometry is submitted through LevelRenderEvents.
-        ((Event<LevelRenderEvents.AfterTranslucentTerrain>) LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN)
+        // 26.x: geometry must be submitted before the level render pass opens. Submitting while the
+        // pass is open makes the command encoder refuse vertex uploads and crashes the client.
+        ((Event<LevelRenderEvents.CollectSubmits>) LevelRenderEvents.COLLECT_SUBMITS)
                 .register(moduleManager::onWorldRender);
 
         // 26.x: HUD drawing is registered as a named HUD element.

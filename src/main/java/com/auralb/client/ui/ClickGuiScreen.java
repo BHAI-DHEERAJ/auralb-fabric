@@ -4,6 +4,7 @@ import com.auralb.client.AuraLB;
 import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
 import com.auralb.client.module.ModuleManager;
+import com.auralb.client.module.modules.BlockESP;
 import com.auralb.client.module.modules.ClickGuiModule;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.ColorSetting;
@@ -58,6 +59,7 @@ public class ClickGuiScreen extends Screen {
     private boolean lastSearchFocused;
 
     private Module hoveredModule;
+    private float pointerX;
 
     public ClickGuiScreen(ClickGuiModule config) {
         super(Component.literal("AuraLB"));
@@ -121,6 +123,7 @@ public class ClickGuiScreen extends Screen {
         vh = height / scale;
         float mx = mouseX / scale;
         float my = mouseY / scale;
+        pointerX = mx;
 
         if (searchFocused != lastSearchFocused) {
             Minecraft.getInstance().onTextInputFocusChange(this, searchFocused);
@@ -132,6 +135,7 @@ public class ClickGuiScreen extends Screen {
 
         zones.clear();
         hoveredModule = null;
+        pointerX = mx;
 
         drawTopBar(graphics, mx, my);
 
@@ -365,7 +369,9 @@ public class ClickGuiScreen extends Screen {
 
         float next = y + ROW_H;
         if (open) {
-            next = drawSettings(graphics, module, next, x + 10, w - 16, mx, accent);
+            next = module instanceof BlockESP blockEsp
+                    ? drawBlockEsp(graphics, blockEsp, next, x + 4, w - 8, mx, my, accent)
+                    : drawSettings(graphics, module, next, x + 10, w - 16, mx, accent);
         }
         return next;
     }
@@ -475,6 +481,10 @@ public class ClickGuiScreen extends Screen {
             }
             h += ROW_H;
             if (expanded.contains(module)) {
+                if (module instanceof BlockESP blockEsp) {
+                    h += blockEspHeight(blockEsp);
+                    continue;
+                }
                 for (Setting<?> setting : module.getSettings()) {
                     if (setting.isVisible()) {
                         h += settingHeight(setting);
@@ -499,6 +509,180 @@ public class ClickGuiScreen extends Screen {
             return 30f;
         }
         return 20f;
+    }
+
+    // ------------------------------------------------------------ block esp editor
+
+    private static final float BLOCK_HEADER_H = 20f;
+    private static final float BLOCK_TOGGLE_H = 17f;
+    private static final float BLOCK_HUE_H = 22f;
+    private static final float BLOCK_SLIDER_H = 24f;
+
+    private float blockEspHeight(BlockESP module) {
+        float height = 24f;
+        for (BlockESP.Entry entry : module.getEntries()) {
+            height += BLOCK_HEADER_H;
+            if (entry.expanded) {
+                height += BLOCK_TOGGLE_H * 4f + BLOCK_HUE_H * 2f + BLOCK_SLIDER_H * 3f + 4f;
+            }
+        }
+        return height;
+    }
+
+    private float drawBlockEsp(GuiGraphicsExtractor graphics, BlockESP module, float y, float x, float w,
+                               float mx, float my, int accent) {
+        String[] labels = {"Enable All", "Disable All", "Reset"};
+        float buttonW = (w - 8f) / 3f;
+        for (int i = 0; i < labels.length; i++) {
+            float bx = x + i * (buttonW + 4f);
+            boolean hovered = inside(mx, my, bx, y, buttonW, 18f);
+            Render2D.roundedRect(graphics, bx, y, buttonW, 18f, 5,
+                    hovered ? Theme.SURFACE_HOVER : Theme.SURFACE);
+            drawCentered(graphics, labels[i], bx + buttonW / 2f, y + 5, Theme.TEXT_DIM, false);
+            int index = i;
+            zones.add(new Zone(bx, y, buttonW, 18f, button -> {
+                if (button != 0) {
+                    return;
+                }
+                if (index == 0) {
+                    module.enableAll(true);
+                } else if (index == 1) {
+                    module.enableAll(false);
+                } else {
+                    module.resetAll();
+                }
+            }));
+        }
+        y += 24f;
+
+        for (BlockESP.Entry entry : module.getEntries()) {
+            boolean hovered = inside(mx, my, x, y, w, BLOCK_HEADER_H - 2f);
+            Render2D.roundedRect(graphics, x, y, w, BLOCK_HEADER_H - 2f, 6,
+                    hovered ? Theme.SURFACE_HOVER : Theme.SURFACE);
+            Render2D.roundedRect(graphics, x + 5, y + 5, 9, 9, 2,
+                    entry.enabled ? entry.espColor : Theme.OFF);
+            drawText(graphics, entry.name, x + 19, y + 4,
+                    entry.enabled ? Theme.TEXT : Theme.TEXT_DIM, false);
+            drawChevronState(graphics, x + w - 12, y + 7, Theme.TEXT_MUTED, entry.expanded);
+            zones.add(new Zone(x, y, w, BLOCK_HEADER_H - 2f, button -> {
+                if (button == 0) {
+                    entry.expanded = !entry.expanded;
+                } else if (button == 1) {
+                    entry.enabled = !entry.enabled;
+                    AuraLB.markDirty();
+                }
+            }));
+            y += BLOCK_HEADER_H;
+            if (!entry.expanded) {
+                continue;
+            }
+
+            float ix = x + 10f;
+            float iw = w - 20f;
+            y = drawBlockToggle(graphics, "ESP", entry.enabled, ix, y, iw, accent,
+                    () -> entry.enabled = !entry.enabled);
+            y = drawBlockHue(graphics, "ESP Color", entry.espColor, ix, y, iw,
+                    value -> entry.espColor = value);
+            y = drawBlockToggle(graphics, "Tracer", entry.tracer, ix, y, iw, accent,
+                    () -> entry.tracer = !entry.tracer);
+            y = drawBlockHue(graphics, "Tracer Color", entry.tracerColor, ix, y, iw,
+                    value -> entry.tracerColor = value);
+            y = drawBlockSlider(graphics, "Fill Opacity", entry.fillOpacity,
+                    Math.round(entry.fillOpacity * 100f) + "%", ix, y, iw, accent,
+                    value -> entry.fillOpacity = value);
+            y = drawBlockSlider(graphics, "Stroke Opacity", entry.strokeOpacity,
+                    Math.round(entry.strokeOpacity * 100f) + "%", ix, y, iw, accent,
+                    value -> entry.strokeOpacity = value);
+            y = drawBlockSlider(graphics, "Stroke Thickness", (entry.thickness - 0.5) / 3.5,
+                    String.format(Locale.ROOT, "%.1f", entry.thickness), ix, y, iw, accent,
+                    value -> entry.thickness = 0.5 + value * 3.5);
+            y = drawBlockToggle(graphics, "Fill", entry.fill, ix, y, iw, accent,
+                    () -> entry.fill = !entry.fill);
+            y = drawBlockToggle(graphics, "Outline", entry.outline, ix, y, iw, accent,
+                    () -> entry.outline = !entry.outline);
+            y += 4f;
+        }
+        return y;
+    }
+
+    private float drawBlockToggle(GuiGraphicsExtractor graphics, String name, boolean on, float x, float y,
+                                  float w, int accent, Runnable onClick) {
+        drawText(graphics, name, x, y + 2, Theme.TEXT_DIM, false);
+        float sh = 12f;
+        float sw = 24f;
+        float sx = x + w - sw;
+        Render2D.roundedRect(graphics, sx, y + 1, sw, sh, sh / 2f,
+                on ? ColorUtil.withAlpha(accent, 0.9f) : Theme.OFF);
+        Render2D.roundedRect(graphics, on ? sx + sw - sh + 1 : sx + 1, y + 2, sh - 2, sh - 2, (sh - 2) / 2f,
+                on ? 0xFF0E1117 : 0xFFD5DCE8);
+        zones.add(new Zone(x, y - 1, w, BLOCK_TOGGLE_H, button -> {
+            if (button == 0) {
+                onClick.run();
+                AuraLB.markDirty();
+            }
+        }));
+        return y + BLOCK_TOGGLE_H;
+    }
+
+    private float drawBlockHue(GuiGraphicsExtractor graphics, String name, int color, float x, float y,
+                               float w, java.util.function.IntConsumer setter) {
+        drawText(graphics, name, x, y, Theme.TEXT_DIM, false);
+        Render2D.roundedRect(graphics, x + w - 16, y - 1, 10, 10, 2, color);
+        float barY = y + 11f;
+        float barH = 6f;
+        int segments = 24;
+        float segmentW = w / segments;
+        for (int i = 0; i < segments; i++) {
+            Render2D.rect(graphics, x + i * segmentW, barY, segmentW + 1, barH,
+                    ColorUtil.hsv(i / (float) segments, 0.72f, 1f));
+        }
+        float hue = hueOf(color);
+        Render2D.roundedRect(graphics, x + w * hue - 2f, barY - 2f, 4, barH + 4, 2, 0xFFF2F5FA);
+        zones.add(new Zone(x - 2, y - 1, w + 4, BLOCK_HUE_H, button -> {
+            float fraction = Math.max(0f, Math.min(1f, (pointerX - x) / w));
+            setter.accept(ColorUtil.hsv(fraction, 0.72f, 1f));
+            AuraLB.markDirty();
+        }));
+        return y + BLOCK_HUE_H;
+    }
+
+    private float drawBlockSlider(GuiGraphicsExtractor graphics, String name, double fraction, String value,
+                                  float x, float y, float w, int accent,
+                                  java.util.function.DoubleConsumer setter) {
+        drawText(graphics, name + "  " + value, x, y, Theme.TEXT_DIM, false);
+        float barY = y + 13f;
+        float barH = 4f;
+        double clamped = Math.max(0.0, Math.min(1.0, fraction));
+        Render2D.roundedRect(graphics, x, barY, w, barH, barH / 2f, 0x33FFFFFF);
+        Render2D.roundedRect(graphics, x, barY, Math.max(barH, (float) (w * clamped)), barH, barH / 2f, accent);
+        Render2D.roundedRect(graphics, (float) (x + w * clamped) - 2.5f, barY - 2.5f, 5, barH + 5, 2.5f, 0xFFF2F5FA);
+        zones.add(new Zone(x - 2, y - 1, w + 4, BLOCK_SLIDER_H, button -> {
+            setter.accept(Math.max(0.0, Math.min(1.0, (pointerX - x) / w)));
+            AuraLB.markDirty();
+        }));
+        return y + BLOCK_SLIDER_H;
+    }
+
+    private static float hueOf(int color) {
+        float r = ColorUtil.red(color) / 255f;
+        float g = ColorUtil.green(color) / 255f;
+        float b = ColorUtil.blue(color) / 255f;
+        float max = Math.max(r, Math.max(g, b));
+        float min = Math.min(r, Math.min(g, b));
+        float delta = max - min;
+        if (delta <= 1.0E-5f) {
+            return 0f;
+        }
+        float hue;
+        if (max == r) {
+            hue = ((g - b) / delta) % 6f;
+        } else if (max == g) {
+            hue = (b - r) / delta + 2f;
+        } else {
+            hue = (r - g) / delta + 4f;
+        }
+        hue /= 6f;
+        return hue < 0f ? hue + 1f : hue;
     }
 
     private List<Module> visibleModules(Category category) {
