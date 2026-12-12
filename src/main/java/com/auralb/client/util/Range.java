@@ -5,26 +5,28 @@ import net.minecraft.client.Minecraft;
 /**
  * Distance gate shared by the render modules.
  *
- * <p>Every loaded chunk is already in memory, so an ESP that only looks 48 blocks out is
- * throwing visibility away for nothing. With "Render Distance" on, the gate becomes the whole
- * loaded view: the effective render distance in chunks, converted to blocks, plus a margin so
- * the outermost chunk's far corner still counts.
+ * <p>"Infinite" does not invent data: entities and block entities only exist client-side once
+ * the server has sent their chunk, so infinite means "no distance clamp at all" over everything
+ * the client already knows. Chunk scanners still need a numeric radius, so they use the loaded
+ * chunk window instead of the distance slider.
  */
 public final class Range {
 
     private Range() {
     }
 
-    public static double max(boolean renderDistance, double slider) {
-        if (!renderDistance) {
-            return slider;
+    /** Distance gate for entity walks. Infinite returns MAX_VALUE, so {@code dist > max} never fires. */
+    public static double max(boolean infinite, double slider) {
+        return infinite ? Double.MAX_VALUE : slider;
+    }
+
+    /** Chunk radius for scanners: the whole loaded window when infinite, slider blocks otherwise. */
+    public static int chunkRadius(boolean infinite, double slider) {
+        if (!infinite) {
+            return Math.max(1, (int) Math.ceil(slider / 16.0) + 1);
         }
         Minecraft mc = Minecraft.getInstance();
         int chunks = mc.options == null ? 8 : mc.options.getEffectiveRenderDistance();
-        return Math.max(slider, chunks * 16.0 + 32.0);
-    }
-
-    public static double squared(double distance) {
-        return distance * distance;
+        return Math.max(1, chunks + 2);
     }
 }

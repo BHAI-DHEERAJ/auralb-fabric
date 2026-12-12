@@ -19,7 +19,7 @@ import java.util.Locale;
 public class ESP extends Module {
 
     private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 48.0, 8.0, 512.0, 1.0, "m"));
-    private final BoolSetting renderDistance = add(new BoolSetting("Render Distance", true));
+    private final BoolSetting renderDistance = add(new BoolSetting("Infinite Range", true));
     private final BoolSetting players = add(new BoolSetting("Players", true));
     private final BoolSetting mobs = add(new BoolSetting("Mobs", false));
     private final BoolSetting box = add(new BoolSetting("Box", true));

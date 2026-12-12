@@ -34,7 +34,7 @@ public class StorageESP extends Module {
     }
 
     private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 64.0, 8.0, 512.0, 1.0, "m"));
-    private final BoolSetting renderDistance = add(new BoolSetting("Render Distance", true));
+    private final BoolSetting renderDistance = add(new BoolSetting("Infinite Range", true));
     private final BoolSetting chests = add(new BoolSetting("Chests", true));
     private final BoolSetting shulkers = add(new BoolSetting("Shulkers", true));
     private final BoolSetting furnaces = add(new BoolSetting("Furnaces", true));
@@ -79,7 +79,7 @@ public class StorageESP extends Module {
             return;
         }
         double max = com.auralb.client.util.Range.max(renderDistance.get(), maxDistance.get());
-        int radius = (int) Math.ceil(max / 16.0) + 1;
+        int radius = com.auralb.client.util.Range.chunkRadius(renderDistance.get(), maxDistance.get());
         BlockPos center = mc().player.blockPosition();
         int centerChunkX = center.getX() >> 4;
         int centerChunkZ = center.getZ() >> 4;

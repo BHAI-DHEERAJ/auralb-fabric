@@ -36,7 +36,7 @@ import java.util.function.Predicate;
  */
 public class BlockESP extends Module {
 
-    private static final int MAX_BOXES = 3000;
+    private static final int MAX_BOXES = 12000;
 
     /** One tracked block (or minecart) with its own independent settings. */
     public static final class Entry {
@@ -135,7 +135,7 @@ public class BlockESP extends Module {
     }
 
     private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 96.0, 16.0, 512.0, 1.0, "m"));
-    private final BoolSetting renderDistance = add(new BoolSetting("Render Distance", true));
+    private final BoolSetting renderDistance = add(new BoolSetting("Infinite Range", true));
     private final NumberSetting tracerWidth = add(new NumberSetting("Tracer Width", 1.2, 0.5, 3.0, 0.1));
     private final BoolSetting throughWalls = add(new BoolSetting("Through Walls", true));
     private final BoolSetting globalFill = add(new BoolSetting("Fill", true));
@@ -251,7 +251,7 @@ public class BlockESP extends Module {
         double maxSqr = max * max;
         Vec3 eye = mc().player.position();
 
-        int radius = (int) Math.ceil(max / 16.0);
+        int radius = com.auralb.client.util.Range.chunkRadius(renderDistance.get(), maxDistance.get());
         int centerX = mc().player.chunkPosition().x();
         int centerZ = mc().player.chunkPosition().z();
 
