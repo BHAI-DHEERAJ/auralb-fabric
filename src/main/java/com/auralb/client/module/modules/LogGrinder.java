@@ -11,6 +11,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Baritone-lite wood farm: finds logs, walks to them on a searched route, and chops them
@@ -68,8 +71,14 @@ public class LogGrinder extends Module {
     private final NumberSetting aimSpeed = add(new NumberSetting("Aim Speed", 6.0, 1.0, 20.0, 1.0));
     private final ColorSetting pathColor = add(new ColorSetting("Path Color", 0xFF54E38B));
     private final ColorSetting targetColor = add(new ColorSetting("Target Color", 0xFFFFB454));
+    private final BoolSetting pickUp = add(new BoolSetting("Pick Up Wood", true));
+    private final BoolSetting onlyWood = add(new BoolSetting("Only Wood", true));
+    private final NumberSetting pickUpRange = add(new NumberSetting("Pickup Range", 14.0, 2.0, 48.0, 1.0, "m"));
 
     private final List<BlockPos> path = new ArrayList<>();
+    private BlockPos pathGoal;
+    private ItemEntity drop;
+    private final Set<UUID> ignoredDrops = new HashSet<>();
     private int pathIndex;
     private BlockPos target;
     private BlockPos obstacle;
@@ -100,8 +109,9 @@ public class LogGrinder extends Module {
     }
 
     private void reset() {
-        path.clear();
-        pathIndex = 0;
+        clearPath();
+        drop = null;
+        ignoredDrops.clear();
         target = null;
         obstacle = null;
         repathCooldown = 0;
@@ -115,6 +125,12 @@ public class LogGrinder extends Module {
         mc().options.keyUp.setDown(false);
         mc().options.keyJump.setDown(false);
         mc().options.keySprint.setDown(false);
+    }
+
+    private void clearPath() {
+        path.clear();
+        pathIndex = 0;
+        pathGoal = null;
     }
 
     @Override
@@ -132,31 +148,39 @@ public class LogGrinder extends Module {
         // Target lost (broken, unloaded, or turned into something else) -> drop the route.
         if (target != null && !isLog(target)) {
             target = null;
-            path.clear();
-            pathIndex = 0;
+            clearPath();
         }
 
+        // 1. Whatever trunk is already in reach gets swung at first; drops keep on the ground.
+        if (target != null && inReach(target)) {
+            releaseKeys();
+            clearPath();
+            mineBlock(target);
+            return;
+        }
+
+        // 2. Sweep up the logs already on the floor before walking to the next tree.
+        if (pickUp.get() && collectDrops()) {
+            return;
+        }
+
+        // 3. Pick the next tree.
         if (target == null) {
             target = findNearestLog();
             if (target == null) {
                 releaseKeys();
-                if (stopWhenDone.get() && !path.isEmpty()) {
-                    return;
-                }
                 if (stopWhenDone.get()) {
                     setEnabled(false);
                 }
                 return;
             }
-            path.clear();
-            pathIndex = 0;
+            clearPath();
             repathCooldown = 0;
         }
 
         if (inReach(target)) {
             releaseKeys();
-            path.clear();
-            pathIndex = 0;
+            clearPath();
             mineBlock(target);
             return;
         }
@@ -171,18 +195,115 @@ public class LogGrinder extends Module {
             return;
         }
 
-        if (path.isEmpty() || pathIndex >= path.size() || repathCooldown > 0) {
-            if (repathCooldown > 0) {
-                repathCooldown--;
-            }
-            if (path.isEmpty() || pathIndex >= path.size()) {
-                buildPath(target);
-            }
+        if (repathCooldown > 0) {
+            repathCooldown--;
+            return;
+        }
+        if (path.isEmpty() || pathIndex >= path.size() || !target.equals(pathGoal)) {
+            clearPath();
+            buildPath(target);
             return;
         }
 
         walk();
     }
+
+    // ---------------------------------------------------------------- pickup
+
+    /**
+     * Walks the player onto dropped logs so the server hands them over.
+     *
+     * <p>Pickup is server-side: the client cannot pull an item into the inventory, it can only
+     * put the player's hitbox on top of it. So this paths to the drop's block and stops when the
+     * player is standing in it — the next movement tick collects it and the drop disappears,
+     * which is what clears the objective here.
+     *
+     * @return true when the tick was spent on a drop, false when there is nothing worth grabbing
+     */
+    private boolean collectDrops() {
+        if (drop != null && (drop.isRemoved() || !drop.isAlive() || !isWantedDrop(drop))) {
+            drop = null;
+        }
+        if (drop == null) {
+            drop = findNearestDrop();
+        }
+        if (drop == null) {
+            return false;
+        }
+
+        double distance = mc().player.position().distanceTo(drop.position());
+        if (distance <= 1.1) {
+            // Standing in it: the server collects on the next tick. Nothing left to path to.
+            drop = null;
+            clearPath();
+            return false;
+        }
+
+        BlockPos goal = drop.blockPosition();
+        if (repathCooldown > 0) {
+            repathCooldown--;
+            return true;
+        }
+        if (path.isEmpty() || pathIndex >= path.size() || !goal.equals(pathGoal)) {
+            clearPath();
+            buildPath(goal);
+            if (path.isEmpty()) {
+                // Unreachable (void, sealed cave, inside a wall): stop asking for this one.
+                ignoredDrops.add(drop.getUUID());
+                if (ignoredDrops.size() > 64) {
+                    ignoredDrops.clear();
+                }
+                drop = null;
+                repathCooldown = 10;
+                return false;
+            }
+            return true;
+        }
+
+        walk();
+        return true;
+    }
+
+    private ItemEntity findNearestDrop() {
+        if (mc().player == null || mc().level == null) {
+            return null;
+        }
+        double range = pickUpRange.get();
+        AABB box = mc().player.getBoundingBox().inflate(range);
+        List<ItemEntity> candidates = mc().level.getEntitiesOfClass(ItemEntity.class, box, this::isWantedDrop);
+
+        ItemEntity best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (ItemEntity candidate : candidates) {
+            if (ignoredDrops.contains(candidate.getUUID())) {
+                continue;
+            }
+            double distance = mc().player.distanceToSqr(candidate);
+            if (distance > range * range) {
+                continue;
+            }
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    private boolean isWantedDrop(ItemEntity entity) {
+        if (entity == null || entity.isRemoved() || !entity.isAlive()) {
+            return false;
+        }
+        ItemStack stack = entity.getItem();
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (!onlyWood.get()) {
+            return true;
+        }
+        return stack.is(holder -> holder.is(ItemTags.LOGS));
+    }
+
 
     // ---------------------------------------------------------------- inventory
 
@@ -347,6 +468,7 @@ public class LogGrinder extends Module {
         path.clear();
         path.addAll(reversed);
         pathIndex = 0;
+        pathGoal = goal;
         stuckTicks = 0;
         lastDistance = Double.MAX_VALUE;
     }
@@ -518,8 +640,7 @@ public class LogGrinder extends Module {
         if (distance < 1.15) {
             pathIndex++;
             if (pathIndex >= path.size()) {
-                path.clear();
-                pathIndex = 0;
+                clearPath();
                 repathCooldown = 4;
                 releaseKeys();
             }
@@ -536,8 +657,7 @@ public class LogGrinder extends Module {
         if (stuckTicks > 30) {
             stuckTicks = 0;
             lastDistance = Double.MAX_VALUE;
-            path.clear();
-            pathIndex = 0;
+            clearPath();
             repathCooldown = 10;
             releaseKeys();
             return;
@@ -585,8 +705,7 @@ public class LogGrinder extends Module {
         breakCooldown = 2;
         if (pos.equals(target)) {
             target = null;
-            path.clear();
-            pathIndex = 0;
+            clearPath();
             repathCooldown = 0;
         }
         if (pos.equals(obstacle)) {
@@ -669,6 +788,11 @@ public class LogGrinder extends Module {
         if (showTarget.get() && target != null) {
             AABB box = new AABB(target).inflate(0.03);
             frame.outline(box, targetArgb, 2.0f, true);
+        }
+
+        // The drop currently being walked to, so the pickup leg is visible on the path.
+        if (showTarget.get() && drop != null && !drop.isRemoved()) {
+            frame.outline(drop.getBoundingBox().inflate(0.08), 0xFF6BE0FF, 1.8f, true);
         }
     }
 
