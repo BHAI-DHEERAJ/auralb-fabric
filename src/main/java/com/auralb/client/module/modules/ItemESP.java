@@ -22,7 +22,8 @@ import java.util.Locale;
  */
 public class ItemESP extends Module {
 
-    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 48.0, 4.0, 256.0, 1.0, "m"));
+    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 48.0, 4.0, 512.0, 1.0, "m"));
+    private final BoolSetting renderDistance = add(new BoolSetting("Render Distance", true));
     private final NumberSetting minCount = add(new NumberSetting("Min Count", 1.0, 1.0, 64.0, 1.0));
     private final NumberSetting width = add(new NumberSetting("Outline Width", 1.6, 0.5, 4.0, 0.1));
     private final NumberSetting labelScale = add(new NumberSetting("Label Scale", 1.1, 0.6, 2.0, 0.05));
@@ -46,7 +47,7 @@ public class ItemESP extends Module {
             return;
         }
 
-        double max = maxDistance.get();
+        double max = com.auralb.client.util.Range.max(renderDistance.get(), maxDistance.get());
         boolean walls = throughWalls.get();
         int accent = itemColor.getArgb();
         int fillArgb = fillColor.getArgb();

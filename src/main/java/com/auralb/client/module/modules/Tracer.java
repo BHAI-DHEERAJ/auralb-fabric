@@ -16,7 +16,8 @@ import net.minecraft.world.phys.Vec3;
 
 public class Tracer extends Module {
 
-    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 64.0, 8.0, 256.0, 1.0, "m"));
+    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 64.0, 8.0, 512.0, 1.0, "m"));
+    private final BoolSetting renderDistance = add(new BoolSetting("Render Distance", true));
     private final BoolSetting players = add(new BoolSetting("Players", true));
     private final BoolSetting mobs = add(new BoolSetting("Mobs", false));
     private final NumberSetting width = add(new NumberSetting("Width", 1.2, 0.5, 3.0, 0.1));
@@ -36,7 +37,7 @@ public class Tracer extends Module {
             return;
         }
         Vec3 camera = frame.camera();
-        double max = maxDistance.get();
+        double max = com.auralb.client.util.Range.max(renderDistance.get(), maxDistance.get());
 
         Vec3 start;
         if (startFrom.is("Feet")) {

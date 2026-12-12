@@ -3,6 +3,7 @@ package com.auralb.client.ui;
 import com.auralb.client.AuraLB;
 import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
+import com.auralb.client.module.modules.Hud;
 import com.auralb.client.module.ModuleManager;
 import com.auralb.client.module.modules.BlockESP;
 import com.auralb.client.module.modules.ClickGuiModule;
@@ -56,6 +57,7 @@ public class ClickGuiScreen extends Screen {
     private Module bindingModule;
     private String search = "";
     private boolean searchFocused;
+    private boolean previewHud;
     private boolean lastSearchFocused;
 
     private Module hoveredModule;
@@ -155,6 +157,27 @@ public class ClickGuiScreen extends Screen {
         }
 
         graphics.pose().popMatrix();
+
+        if (previewHud) {
+            drawHudPreview(graphics, delta);
+        }
+    }
+
+    /**
+     * Live HUD preview. The HUD module draws with real screen coordinates, so this runs after
+     * the GUI's scale matrix is popped; the result is exactly what the HUD looks like in game.
+     */
+    private void drawHudPreview(GuiGraphicsExtractor graphics, float delta) {
+        Hud hud = moduleManager.get(Hud.class);
+        if (hud == null) {
+            return;
+        }
+        hud.onHudRender(graphics, delta);
+
+        int accent = config.getAccent();
+        Render2D.roundedRect(graphics, 8, height - 40, 96, 16, 5, glass(0xFF161B26));
+        Render2D.outline(graphics, 8, height - 40, 96, 16, 5, 1, Theme.BORDER);
+        drawText(graphics, "HUD PREVIEW", 14, height - 36, accent, false);
     }
 
     // ------------------------------------------------------------------ top bar
@@ -204,6 +227,22 @@ public class ClickGuiScreen extends Screen {
         }
 
         zones.add(new Zone(sx, sy, sw, sh, button -> searchFocused = true));
+
+        // HUD preview toggle: pill left of the search field.
+        float hx = sx - 47;
+        float hy = sy;
+        float hw = 41;
+        float hh = sh;
+        boolean hudHover = inside(mx, my, hx, hy, hw, hh);
+        Render2D.roundedRect(graphics, hx, hy, hw, hh, 9,
+                previewHud ? ColorUtil.multiplyAlpha(accent, 0.30f)
+                        : (hudHover ? glass(0xFF232C3D) : Theme.SURFACE));
+        if (previewHud || hudHover) {
+            Render2D.outline(graphics, hx, hy, hw, hh, 9, 1,
+                    ColorUtil.multiplyAlpha(accent, previewHud ? 0.95f : 0.7f));
+        }
+        drawText(graphics, "HUD", hx + 10, hy + 5, previewHud ? accent : Theme.TEXT_MUTED, previewHud);
+        zones.add(new Zone(hx, hy, hw, hh, button -> previewHud = !previewHud));
 
         Render2D.gradientLine(graphics, x + 12, y + barH - 1, barW - 24, accent, accent2);
     }

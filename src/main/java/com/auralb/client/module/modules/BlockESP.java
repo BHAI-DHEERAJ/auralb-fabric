@@ -134,7 +134,8 @@ public class BlockESP extends Module {
     private record Found(AABB box, Entry entry) {
     }
 
-    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 96.0, 16.0, 256.0, 1.0, "m"));
+    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 96.0, 16.0, 512.0, 1.0, "m"));
+    private final BoolSetting renderDistance = add(new BoolSetting("Render Distance", true));
     private final NumberSetting tracerWidth = add(new NumberSetting("Tracer Width", 1.2, 0.5, 3.0, 0.1));
     private final BoolSetting throughWalls = add(new BoolSetting("Through Walls", true));
     private final BoolSetting globalFill = add(new BoolSetting("Fill", true));
@@ -246,7 +247,7 @@ public class BlockESP extends Module {
         if (mc().level == null || mc().player == null) {
             return;
         }
-        double max = maxDistance.get();
+        double max = com.auralb.client.util.Range.max(renderDistance.get(), maxDistance.get());
         double maxSqr = max * max;
         Vec3 eye = mc().player.position();
 
