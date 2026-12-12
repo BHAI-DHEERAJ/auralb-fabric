@@ -25,21 +25,21 @@ public abstract class BlockStateXrayMixin {
 
     @Inject(method = "getRenderShape", at = @At("HEAD"), cancellable = true)
     private void auralb$xrayRenderShape(CallbackInfoReturnable<RenderShape> cir) {
-        if (this instanceof BlockState state && XRay.hides(state)) {
+        if ((Object) this instanceof BlockState state && XRay.hides(state)) {
             cir.setReturnValue(RenderShape.INVISIBLE);
         }
     }
 
     @Inject(method = "isSolidRender", at = @At("HEAD"), cancellable = true)
     private void auralb$xraySolidRender(CallbackInfoReturnable<Boolean> cir) {
-        if (this instanceof BlockState state && XRay.hides(state)) {
+        if ((Object) this instanceof BlockState state && XRay.hides(state)) {
             cir.setReturnValue(false);
         }
     }
 
     @Inject(method = "canOcclude", at = @At("HEAD"), cancellable = true)
     private void auralb$xrayOcclusion(CallbackInfoReturnable<Boolean> cir) {
-        if (this instanceof BlockState state && XRay.hides(state)) {
+        if ((Object) this instanceof BlockState state && XRay.hides(state)) {
             cir.setReturnValue(false);
         }
     }
