@@ -14,6 +14,7 @@ one-line version switch for newer drops — see [Version](#version).
 | **ItemESP** | Render | Boxes, tracers and stack labels for dropped items. |
 | **ESP** | Render | Boxes, fill, health bars and billboard names for players/mobs. |
 | **StorageESP** | Render | Highlights chests, shulkers, furnaces, spawners and other containers with per-type colours. |
+| **XRay** | Render | Hides every block except the ores and containers you pick. |
 | **Fullbright** | Render | Night-vision lightmap override (or vanilla gamma max) so caves are readable. |
 | **Freecam** | Render | Detached mouse-look camera with WASD/Space/Shift flight and a leash distance. |
 | **Nametags** | Render | Distance-scaled plates with coloured health, distance and optional background. |
