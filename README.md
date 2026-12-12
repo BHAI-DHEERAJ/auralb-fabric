@@ -11,6 +11,7 @@ one-line version switch for newer drops — see [Version](#version).
 | --- | --- | --- |
 | **TriggerBot** | Combat | Attacks the crosshair target with humanised CPS, jitter, rotation and priority modes. |
 | **AutoMine** | World | Keeps mining the looked-at block, auto-switches to the best tool, highlights the target. |
+| **ItemESP** | Render | Boxes, tracers and stack labels for dropped items. |
 | **ESP** | Render | Boxes, fill, health bars and billboard names for players/mobs. |
 | **StorageESP** | Render | Highlights chests, shulkers, furnaces, spawners and other containers with per-type colours. |
 | **Fullbright** | Render | Night-vision lightmap override (or vanilla gamma max) so caves are readable. |
