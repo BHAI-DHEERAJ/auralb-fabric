@@ -6,6 +6,7 @@ import com.auralb.client.module.modules.ClickGuiModule;
 import com.auralb.client.module.modules.ESP;
 import com.auralb.client.module.modules.Freecam;
 import com.auralb.client.module.modules.Fullbright;
+import com.auralb.client.module.modules.ItemESP;
 import com.auralb.client.module.modules.Hud;
 import com.auralb.client.module.modules.Nametags;
 import com.auralb.client.module.modules.StorageESP;
@@ -40,6 +41,7 @@ public final class ModuleManager {
         register(new TriggerBot());
         register(new AutoMine());
         register(new ESP());
+        register(new ItemESP());
         register(new Fullbright());
         register(new Freecam());
         register(new Nametags());

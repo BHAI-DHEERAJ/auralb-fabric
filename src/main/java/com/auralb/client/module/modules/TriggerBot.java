@@ -22,7 +22,9 @@ public class TriggerBot extends Module {
     private final NumberSetting cps = add(new NumberSetting("CPS", 9.0, 1.0, 20.0, 0.5));
     private final NumberSetting jitter = add(new NumberSetting("Jitter", 15.0, 0.0, 100.0, 1.0, "%"));
     private final BoolSetting players = add(new BoolSetting("Players", true));
-    private final BoolSetting mobs = add(new BoolSetting("Mobs", false));
+    private final BoolSetting mobs = add(new BoolSetting("Mobs", true));
+    private final BoolSetting hostileOnly = add(new BoolSetting("Hostile Only", false));
+    private final BoolSetting passives = add(new BoolSetting("Animals", false));
     private final BoolSetting weaponOnly = add(new BoolSetting("Weapon Only", false));
     private final BoolSetting swing = add(new BoolSetting("Swing", true));
     private final BoolSetting rotate = add(new BoolSetting("Rotate", false));
@@ -141,7 +143,21 @@ public class TriggerBot extends Module {
             if (mc().player.isAlliedTo(entity)) {
                 return false;
             }
-        } else if (!mobs.get()) {
+        } else if (entity instanceof net.minecraft.world.entity.Mob mob) {
+            if (!mobs.get()) {
+                return false;
+            }
+            if (hostileOnly.get() && !(mob instanceof net.minecraft.world.entity.monster.Enemy)) {
+                return false;
+            }
+            if (!passives.get() && mob instanceof net.minecraft.world.entity.animal.Animal) {
+                return false;
+            }
+            if (mob instanceof net.minecraft.world.entity.npc.Npc) {
+                return false;
+            }
+        } else {
+            // Armour stands, boats, projectiles: nothing to hit.
             return false;
         }
         return mc().player.distanceTo(entity) <= maxRange;
