@@ -6,6 +6,7 @@ import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
@@ -38,6 +39,7 @@ public class Freecam extends Module {
 
     private Vec3 pos;
     private Vec3 prevPos;
+    private Vec3 anchor;
     private Vec3 velocity = Vec3.ZERO;
     private float yaw;
     private float pitch;
@@ -65,6 +67,44 @@ public class Freecam extends Module {
 
     public boolean isFreezing() {
         return freezePlayer.get();
+    }
+
+    /** True while the body is pinned and its position packets are rewritten. */
+    public boolean isAnchored() {
+        return freezePlayer.get() && anchor != null;
+    }
+
+    /**
+     * Pins the body in place and makes the server agree.
+     *
+     * <p>Called from {@code LocalPlayerMixin} at the end of {@code LocalPlayer#tick} (so client
+     * physics cannot drift the body) and at the head of {@code sendPosition} (so the movement
+     * packet carries the anchor instead of wherever physics put the body). Something that moves
+     * the player more than eight blocks in one tick is a server teleport, so the anchor follows
+     * it rather than fighting it.
+     */
+    public void anchorPlayer(LocalPlayer player) {
+        if (!freezePlayer.get()) {
+            armAnchor(player);
+            return;
+        }
+        if (anchor == null) {
+            anchor = player.position();
+            return;
+        }
+        if (player.position().distanceToSqr(anchor) > 64.0) {
+            anchor = player.position();
+            return;
+        }
+        player.setPos(anchor);
+        player.setOldPosAndRot();
+        player.setDeltaMovement(Vec3.ZERO);
+        player.resetFallDistance();
+    }
+
+    /** Called while the module is enabled but the body is not frozen. */
+    public void armAnchor(LocalPlayer player) {
+        anchor = player.position();
     }
 
     public boolean blocksInteractions() {
@@ -118,6 +158,7 @@ public class Freecam extends Module {
         }
         pos = mc().player.getEyePosition();
         prevPos = pos;
+        anchor = mc().player.position();
         yaw = mc().player.getYRot();
         pitch = mc().player.getXRot();
     }
@@ -127,6 +168,7 @@ public class Freecam extends Module {
         active = null;
         pos = null;
         prevPos = null;
+        anchor = null;
         velocity = Vec3.ZERO;
     }
 

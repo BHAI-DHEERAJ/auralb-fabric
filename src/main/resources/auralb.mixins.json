@@ -6,7 +6,8 @@
   "client": [
     "CameraMixin",
     "ClientInputMixin",
-    "MouseMixin"
+    "MouseMixin",
+    "LocalPlayerMixin"
   ],
   "injectors": {
     "defaultRequire": 0
