@@ -7,7 +7,13 @@ import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.util.MoveOverride;
 import com.auralb.client.util.Pathfinder;
+import com.auralb.client.util.ToolUtil;
+import com.auralb.client.util.WorldRender;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -17,7 +23,8 @@ import java.util.List;
  * Walks to a goal block using a small A* grid search.
  *
  * <p>Set a goal with {@code .go <x> <y> <z>}; the module switches on and steers the player along the
- * path. It only walks and jumps, it does not mine, build or swim.</p>
+ * path. With {@code Mine} on the path may tunnel through breakable blocks: the walker stops, faces
+ * the block in its way and keeps destroying it with the best hotbar tool until it is gone.</p>
  */
 public class Baritone extends Module {
 
@@ -26,6 +33,11 @@ public class Baritone extends Module {
     private final BoolSetting jump = add(new BoolSetting("Auto Jump", true));
     private final BoolSetting sprint = add(new BoolSetting("Sprint", true));
     private final NumberSetting repath = add(new NumberSetting("Repath", 4.0, 1.0, 40.0, 1.0, "s"));
+    private final BoolSetting mine = add(new BoolSetting("Mine", true));
+    private final NumberSetting mineReach = add(new NumberSetting("Mine Reach", 4.4, 2.0, 5.5, 0.1, "m"));
+    private final NumberSetting maxHardness = add(new NumberSetting("Max Hardness", 30.0, 0.5, 100.0, 0.5));
+    private final BoolSetting autoTool = add(new BoolSetting("Auto Tool", true));
+    private final BoolSetting highlight = add(new BoolSetting("Highlight", true));
 
     private final List<BlockPos> path = new ArrayList<>();
     private int index;
@@ -33,9 +45,10 @@ public class Baritone extends Module {
     private int stuckTicks;
     private Vec3 lastPosition = Vec3.ZERO;
     private BlockPos goal;
+    private BlockPos mineTarget;
 
     public Baritone() {
-        super("Baritone", "Walks to a coordinate set with .go x y z.", Category.WORLD);
+        super("Baritone", "Walks and mines to a coordinate set with .go x y z.", Category.WORLD);
     }
 
     public BlockPos getGoal() {
@@ -58,6 +71,7 @@ public class Baritone extends Module {
         goal = null;
         path.clear();
         index = 0;
+        stopMining();
         MoveOverride.clear();
         if (isEnabled()) {
             setEnabled(false);
@@ -76,20 +90,27 @@ public class Baritone extends Module {
     public void onDisable() {
         path.clear();
         index = 0;
+        stopMining();
         MoveOverride.clear();
     }
 
     @Override
     public void onTick() {
-        if (mc().player == null || mc().level == null) {
+        if (mc().player == null || mc().level == null || mc().gameMode == null) {
+            return;
+        }
+        if (mc().gui.screen() != null || mc().player.isDeadOrDying()) {
+            MoveOverride.clear();
             return;
         }
         if (goal == null) {
+            stopMining();
             MoveOverride.clear();
             return;
         }
         if (goal.closerToCenterThan(mc().player.position(), arrival.get())) {
             MoveOverride.clear();
+            stopMining();
             CommandManager.reply("Reached " + goal.toShortString());
             goal = null;
             setEnabled(false);
@@ -115,6 +136,13 @@ public class Baritone extends Module {
             return;
         }
 
+        BlockPos blocking = findBlockingCell();
+        if (blocking != null) {
+            mineCell(blocking);
+            return;
+        }
+        stopMining();
+
         lookAt(target);
         boolean needsJump = jump.get() && (waypoint.getY() > mc().player.getY() + 0.35
                 || mc().player.horizontalCollision);
@@ -137,6 +165,101 @@ public class Baritone extends Module {
         lastPosition = mc().player.position();
     }
 
+    @Override
+    public void onWorldRender(WorldRender.Frame frame) {
+        if (!highlight.get() || mineTarget == null || mc().level == null) {
+            return;
+        }
+        BlockState state = mc().level.getBlockState(mineTarget);
+        if (state.isAir()) {
+            return;
+        }
+        frame.box(state.getShape(mc().level, mineTarget).bounds().move(mineTarget),
+                0x33FFC14D, 0xCCFFC14D, 1.5f, true);
+    }
+
+    /** First feet/head cell on the next few waypoints that is in the way and inside mining reach. */
+    private BlockPos findBlockingCell() {
+        if (!mine.get()) {
+            return null;
+        }
+        Vec3 eye = mc().player.getEyePosition();
+        double reach = mineReach.get();
+        int limit = Math.min(path.size() - 1, index + 3);
+        for (int i = index; i <= limit; i++) {
+            BlockPos waypoint = path.get(i);
+            for (int dy = 0; dy <= 1; dy++) {
+                BlockPos cell = waypoint.above(dy);
+                BlockState state = mc().level.getBlockState(cell);
+                if (state.isAir() || !state.getFluidState().isEmpty()) {
+                    continue;
+                }
+                if (!breakable(state, cell)) {
+                    continue;
+                }
+                if (eye.distanceToSqr(Vec3.atCenterOf(cell)) > reach * reach) {
+                    continue;
+                }
+                return cell;
+            }
+        }
+        return null;
+    }
+
+    private void mineCell(BlockPos cell) {
+        BlockState state = mc().level.getBlockState(cell);
+        if (state.isAir()) {
+            mineTarget = null;
+            return;
+        }
+        // Mining wins over walking so the player does not slide off the block mid-swing.
+        MoveOverride.clear();
+        stuckTicks = 0;
+        mineTarget = cell;
+
+        Vec3 center = Vec3.atCenterOf(cell);
+        lookAt(center);
+        if (autoTool.get()) {
+            ToolUtil.equipBestTool(mc(), state);
+        }
+        mc().gameMode.continueDestroyBlock(cell, faceToward(eye(), center));
+        mc().player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+    }
+
+    private void stopMining() {
+        if (mineTarget != null) {
+            mineTarget = null;
+            if (mc().gameMode != null) {
+                mc().gameMode.stopDestroyBlock();
+            }
+        }
+    }
+
+    private boolean breakable(BlockState state, BlockPos pos) {
+        float hardness = state.getDestroySpeed(mc().level, pos);
+        return hardness >= 0f && hardness <= maxHardness.get();
+    }
+
+    private Vec3 eye() {
+        return mc().player.getEyePosition();
+    }
+
+    private static Direction faceToward(Vec3 eye, Vec3 center) {
+        double dx = center.x - eye.x;
+        double dy = center.y - eye.y;
+        double dz = center.z - eye.z;
+        double ax = Math.abs(dx);
+        double ay = Math.abs(dy);
+        double az = Math.abs(dz);
+        if (ax >= ay && ax >= az) {
+            return dx > 0 ? Direction.WEST : Direction.EAST;
+        }
+        if (az >= ay) {
+            return dz > 0 ? Direction.NORTH : Direction.SOUTH;
+        }
+        return dy > 0 ? Direction.DOWN : Direction.UP;
+    }
+
     private void recalculate() {
         path.clear();
         index = 0;
@@ -144,7 +267,9 @@ public class Baritone extends Module {
             return;
         }
         BlockPos start = mc().player.blockPosition();
-        List<BlockPos> found = Pathfinder.find(mc().level, start, goal, 6000, range.get());
+        List<BlockPos> found = mine.get()
+                ? Pathfinder.findDig(mc().level, start, goal, 6000, range.get(), maxHardness.getFloat())
+                : Pathfinder.find(mc().level, start, goal, 6000, range.get());
         if (found.isEmpty()) {
             CommandManager.reply("No path to " + goal.toShortString());
             goal = null;
