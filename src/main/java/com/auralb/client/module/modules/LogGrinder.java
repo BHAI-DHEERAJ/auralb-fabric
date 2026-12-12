@@ -1,0 +1,682 @@
+package com.auralb.client.module.modules;
+
+import com.auralb.client.module.Category;
+import com.auralb.client.module.Module;
+import com.auralb.client.setting.BoolSetting;
+import com.auralb.client.setting.ColorSetting;
+import com.auralb.client.setting.NumberSetting;
+import com.auralb.client.util.WorldRender;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Set;
+
+/**
+ * Baritone-lite wood farm: finds logs, walks to them on a searched route, and chops them
+ * left to right until the module is switched off.
+ *
+ * <p>Pathing is an A* over block positions restricted to ground the player can legally stand
+ * on. A node only exists where there is a solid floor, two blocks of headroom, and no lava,
+ * fire, cactus, powder snow or (optionally) water in the column. Falls are capped, so the bot
+ * never drops into a cave it cannot climb back out of. Diagonals are allowed only when both
+ * orthogonals are clear, which keeps it off block corners.
+ *
+ * <p>Chop order: nearest log first, then the next one, re-searching after every tree.
+ */
+public class LogGrinder extends Module {
+
+    private static final Set<net.minecraft.world.level.block.Block> HAZARDS = new HashSet<>();
+
+    static {
+        HAZARDS.add(Blocks.LAVA);
+        HAZARDS.add(Blocks.FIRE);
+        HAZARDS.add(Blocks.SOUL_FIRE);
+        HAZARDS.add(Blocks.MAGMA_BLOCK);
+        HAZARDS.add(Blocks.CACTUS);
+        HAZARDS.add(Blocks.SWEET_BERRY_BUSH);
+        HAZARDS.add(Blocks.POWDER_SNOW);
+        HAZARDS.add(Blocks.CAMPFIRE);
+        HAZARDS.add(Blocks.SOUL_CAMPFIRE);
+    }
+
+    private final NumberSetting scanRadius = add(new NumberSetting("Scan Radius", 32.0, 8.0, 96.0, 1.0, "m"));
+    private final NumberSetting maxFall = add(new NumberSetting("Max Fall", 2.0, 0.0, 4.0, 1.0));
+    private final NumberSetting nodeBudget = add(new NumberSetting("Search Budget", 6000.0, 500.0, 20000.0, 500.0));
+    private final BoolSetting diagonal = add(new BoolSetting("Diagonal Shortcut", true));
+    private final BoolSetting sprint = add(new BoolSetting("Sprint", true));
+    private final BoolSetting avoidWater = add(new BoolSetting("Avoid Water", true));
+    private final BoolSetting autoEquip = add(new BoolSetting("Auto Equip Axe", true));
+    private final BoolSetting stopWhenDone = add(new BoolSetting("Stop When Done", false));
+    private final BoolSetting showPath = add(new BoolSetting("Show Path", true));
+    private final BoolSetting showTarget = add(new BoolSetting("Show Target", true));
+    private final NumberSetting aimSpeed = add(new NumberSetting("Aim Speed", 6.0, 1.0, 20.0, 1.0));
+    private final ColorSetting pathColor = add(new ColorSetting("Path Color", 0xFF54E38B));
+    private final ColorSetting targetColor = add(new ColorSetting("Target Color", 0xFFFFB454));
+
+    private final List<BlockPos> path = new ArrayList<>();
+    private int pathIndex;
+    private BlockPos target;
+    private BlockPos obstacle;
+
+    private int repathCooldown;
+    private int stuckTicks;
+    private double lastDistance = Double.MAX_VALUE;
+    private int breakCooldown;
+    private boolean destroying;
+
+    public LogGrinder() {
+        super("LogGrinder", "Baritone-style tree farm: paths to logs and chops them until stopped.",
+                Category.WORLD);
+    }
+
+    @Override
+    public void onEnable() {
+        reset();
+    }
+
+    @Override
+    public void onDisable() {
+        reset();
+        releaseKeys();
+        if (mc().gameMode != null) {
+            mc().gameMode.stopDestroyBlock();
+        }
+    }
+
+    private void reset() {
+        path.clear();
+        pathIndex = 0;
+        target = null;
+        obstacle = null;
+        repathCooldown = 0;
+        stuckTicks = 0;
+        lastDistance = Double.MAX_VALUE;
+        breakCooldown = 0;
+        destroying = false;
+    }
+
+    private void releaseKeys() {
+        mc().options.keyUp.setDown(false);
+        mc().options.keyJump.setDown(false);
+        mc().options.keySprint.setDown(false);
+    }
+
+    @Override
+    public void onTick() {
+        if (mc().player == null || mc().level == null || mc().gameMode == null) {
+            return;
+        }
+        if (mc().gui.screen() != null || mc().player.isDeadOrDying() || Freecam.isActive()) {
+            releaseKeys();
+            return;
+        }
+
+        equipAxe();
+
+        // Target lost (broken, unloaded, or turned into something else) -> drop the route.
+        if (target != null && !isLog(target)) {
+            target = null;
+            path.clear();
+            pathIndex = 0;
+        }
+
+        if (target == null) {
+            target = findNearestLog();
+            if (target == null) {
+                releaseKeys();
+                if (stopWhenDone.get() && !path.isEmpty()) {
+                    return;
+                }
+                if (stopWhenDone.get()) {
+                    setEnabled(false);
+                }
+                return;
+            }
+            path.clear();
+            pathIndex = 0;
+            repathCooldown = 0;
+        }
+
+        if (inReach(target)) {
+            releaseKeys();
+            path.clear();
+            pathIndex = 0;
+            mineBlock(target);
+            return;
+        }
+
+        // Out of reach: walk the route, or build one.
+        if (obstacle != null && !canBreakObstacle(obstacle)) {
+            obstacle = null;
+        }
+        if (obstacle != null && inReach(obstacle)) {
+            releaseKeys();
+            mineBlock(obstacle);
+            return;
+        }
+
+        if (path.isEmpty() || pathIndex >= path.size() || repathCooldown > 0) {
+            if (repathCooldown > 0) {
+                repathCooldown--;
+            }
+            if (path.isEmpty() || pathIndex >= path.size()) {
+                buildPath(target);
+            }
+            return;
+        }
+
+        walk();
+    }
+
+    // ---------------------------------------------------------------- inventory
+
+    private void equipAxe() {
+        if (!autoEquip.get()) {
+            return;
+        }
+        if (isAxe(mc().player.getInventory().getSelectedItem())) {
+            return;
+        }
+        var inventory = mc().player.getInventory();
+        for (int slot = 0; slot < 9; slot++) {
+            if (isAxe(inventory.getItem(slot))) {
+                inventory.setSelectedSlot(slot);
+                return;
+            }
+        }
+    }
+
+    private boolean isAxe(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+        return path.endsWith("_axe");
+    }
+
+    // ---------------------------------------------------------------- scanning
+
+    private BlockPos findNearestLog() {
+        if (mc().player == null) {
+            return null;
+        }
+        double radius = scanRadius.get();
+        BlockPos origin = mc().player.blockPosition();
+        int r = (int) Math.ceil(radius);
+        BlockPos best = null;
+        double bestScore = Double.MAX_VALUE;
+
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-r, -6, -r), origin.offset(r, 8, r))) {
+            if (!mc().level.isLoaded(pos) || !isLog(pos)) {
+                continue;
+            }
+            double distance = Math.sqrt(pos.distSqr(origin));
+            if (distance > radius) {
+                continue;
+            }
+            // Prefer the trunk bottom: same log column, lower is better.
+            if (!isLog(pos.below()) && !isLog(pos.above())) {
+                continue;
+            }
+            double score = distance + pos.getY() * 0.1;
+            if (score < bestScore) {
+                bestScore = score;
+                best = pos.immutable();
+            }
+        }
+        return best;
+    }
+
+    private boolean isLog(BlockPos pos) {
+        if (!mc().level.isLoaded(pos)) {
+            return false;
+        }
+        BlockState state = mc().level.getBlockState(pos);
+        return state.is(BlockTags.LOGS, s -> true);
+    }
+
+    private boolean canBreakObstacle(BlockPos pos) {
+        if (!mc().level.isLoaded(pos)) {
+            return false;
+        }
+        BlockState state = mc().level.getBlockState(pos);
+        return state.is(BlockTags.LEAVES, s -> true);
+    }
+
+    // ---------------------------------------------------------------- pathing
+
+    /**
+     * A* from the player's feet to a walkable block next to the target trunk.
+     * Everything lives on block coordinates; a node is a position the player can stand in.
+     */
+    private void buildPath(BlockPos goal) {
+        if (repathCooldown > 0) {
+            return;
+        }
+        repathCooldown = 6;
+
+        BlockPos start = mc().player.blockPosition();
+        if (!canStand(start)) {
+            start = findNearbyStand(start);
+            if (start == null) {
+                return;
+            }
+        }
+
+        List<BlockPos> goals = new ArrayList<>();
+        for (BlockPos candidate : neighbours(goal, 2)) {
+            if (canStand(candidate)) {
+                goals.add(candidate);
+            }
+        }
+        if (goals.isEmpty()) {
+            return;
+        }
+
+        int budget = nodeBudget.getInt();
+        Map<BlockPos, Node> known = new HashMap<>();
+        PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingDouble(n -> n.f));
+        Set<BlockPos> closed = new HashSet<>();
+
+        Node root = new Node(start, 0.0, heuristic(start, goals));
+        known.put(start, root);
+        open.add(root);
+
+        Node best = null;
+        double bestH = Double.MAX_VALUE;
+        int expanded = 0;
+
+        while (!open.isEmpty() && expanded < budget) {
+            Node current = open.poll();
+            if (!closed.add(current.pos)) {
+                continue;
+            }
+            expanded++;
+
+            double h = heuristic(current.pos, goals);
+            if (h < bestH) {
+                bestH = h;
+                best = current;
+            }
+            if (h < 1.01) {
+                best = current;
+                break;
+            }
+
+            for (BlockPos next : moves(current.pos)) {
+                if (!closed.contains(next)) {
+                    double cost = moveCost(current.pos, next);
+                    double g = current.g + cost;
+                    Node existing = known.get(next);
+                    if (existing == null || g < existing.g) {
+                        Node node = new Node(next, g, g + heuristic(next, goals) * 1.05);
+                        node.parent = current;
+                        known.put(next, node);
+                        open.add(node);
+                    }
+                }
+            }
+        }
+
+        if (best == null) {
+            return;
+        }
+
+        List<BlockPos> reversed = new ArrayList<>();
+        for (Node node = best; node != null && node.pos != start; node = node.parent) {
+            reversed.add(node.pos);
+        }
+        Collections.reverse(reversed);
+
+        path.clear();
+        path.addAll(reversed);
+        pathIndex = 0;
+        stuckTicks = 0;
+        lastDistance = Double.MAX_VALUE;
+    }
+
+    private static final class Node {
+        final BlockPos pos;
+        final double g;
+        final double f;
+        Node parent;
+
+        Node(BlockPos pos, double g, double f) {
+            this.pos = pos;
+            this.g = g;
+            this.f = f;
+        }
+    }
+
+    private double heuristic(BlockPos from, List<BlockPos> goals) {
+        double best = Double.MAX_VALUE;
+        for (BlockPos goal : goals) {
+            double dx = from.getX() - goal.getX();
+            double dz = from.getZ() - goal.getZ();
+            double dy = (from.getY() - goal.getY()) * 1.4;
+            best = Math.min(best, Math.sqrt(dx * dx + dz * dz + dy * dy));
+        }
+        return best;
+    }
+
+    private List<BlockPos> moves(BlockPos from) {
+        List<BlockPos> out = new ArrayList<>(16);
+        int[][] dirs = diagonal.get()
+                ? new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}
+                : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+        for (int[] dir : dirs) {
+            int dx = dir[0];
+            int dz = dir[1];
+            boolean isDiagonal = dx != 0 && dz != 0;
+
+            if (isDiagonal) {
+                // No corner cutting: both orthogonal neighbours must be standable.
+                if (!canStand(from.offset(dx, 0, 0)) && !canStand(from.offset(dx, 1, 0))) {
+                    continue;
+                }
+                if (!canStand(from.offset(0, 0, dz)) && !canStand(from.offset(0, 1, dz))) {
+                    continue;
+                }
+            }
+
+            BlockPos flat = from.offset(dx, 0, dz);
+            if (canStand(flat)) {
+                out.add(flat);
+                continue;
+            }
+            BlockPos up = from.offset(dx, 1, dz);
+            if (canStand(up) && canPass(from.offset(0, 2, 0)) && canPass(up.above())) {
+                out.add(up);
+                continue;
+            }
+            out.addAll(drop(from, dx, dz));
+        }
+        return out;
+    }
+
+    private List<BlockPos> drop(BlockPos from, int dx, int dz) {
+        int limit = maxFall.getInt();
+        for (int depth = 1; depth <= limit; depth++) {
+            BlockPos landing = from.offset(dx, -depth, dz);
+            if (!mc().level.isLoaded(landing)) {
+                return List.of();
+            }
+            if (canStand(landing)) {
+                return List.of(landing);
+            }
+            if (!canPass(landing)) {
+                return List.of();
+            }
+        }
+        return List.of();
+    }
+
+    private double moveCost(BlockPos from, BlockPos to) {
+        boolean isDiagonal = from.getX() != to.getX() && from.getZ() != to.getZ();
+        double cost = isDiagonal ? 1.414 : 1.0;
+        int dy = to.getY() - from.getY();
+        if (dy > 0) {
+            cost += 0.8 * dy;
+        } else if (dy < 0) {
+            cost += 0.35 * -dy;
+        }
+        return cost;
+    }
+
+    /** A position the player can occupy: solid floor, headroom, no hazard. */
+    private boolean canStand(BlockPos pos) {
+        if (!mc().level.isLoaded(pos)) {
+            return false;
+        }
+        BlockState floor = mc().level.getBlockState(pos.below());
+        if (isHazard(floor) || floor.getCollisionShape(mc().level, pos.below()).isEmpty()) {
+            return false;
+        }
+        return canPass(pos) && canPass(pos.above());
+    }
+
+    private boolean canPass(BlockPos pos) {
+        if (!mc().level.isLoaded(pos)) {
+            return false;
+        }
+        BlockState state = mc().level.getBlockState(pos);
+        if (isHazard(state)) {
+            return false;
+        }
+        return state.getCollisionShape(mc().level, pos).isEmpty();
+    }
+
+    private boolean isHazard(BlockState state) {
+        if (HAZARDS.contains(state.getBlock())) {
+            return true;
+        }
+        if (state.getFluidState().isEmpty()) {
+            return false;
+        }
+        if (avoidWater.get()) {
+            return true;
+        }
+        return state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA);
+    }
+
+    private BlockPos findNearbyStand(BlockPos origin) {
+        for (int dy = 0; dy >= -3; dy--) {
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    BlockPos candidate = origin.offset(dx, dy, dz);
+                    if (canStand(candidate)) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private List<BlockPos> neighbours(BlockPos center, int radius) {
+        List<BlockPos> out = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.abs(dx) + Math.abs(dz) == 0) {
+                        continue;
+                    }
+                    out.add(center.offset(dx, dy, dz));
+                }
+            }
+        }
+        return out;
+    }
+
+    // ---------------------------------------------------------------- movement
+
+    private void walk() {
+        if (mc().player == null) {
+            return;
+        }
+        BlockPos node = path.get(Math.min(pathIndex, path.size() - 1));
+        Vec3 center = Vec3.atBottomCenterOf(node);
+
+        double distance = mc().player.position().distanceTo(center);
+        if (distance < 1.15) {
+            pathIndex++;
+            if (pathIndex >= path.size()) {
+                path.clear();
+                pathIndex = 0;
+                repathCooldown = 4;
+                releaseKeys();
+            }
+            return;
+        }
+
+        // Stuck detection: no progress for a second means the route is stale.
+        if (distance >= lastDistance - 0.02) {
+            stuckTicks++;
+        } else {
+            stuckTicks = 0;
+            lastDistance = distance;
+        }
+        if (stuckTicks > 30) {
+            stuckTicks = 0;
+            lastDistance = Double.MAX_VALUE;
+            path.clear();
+            pathIndex = 0;
+            repathCooldown = 10;
+            releaseKeys();
+            return;
+        }
+
+        lookAt(center.add(0, 0.6, 0), aimSpeed.getFloat());
+
+        mc().options.keyUp.setDown(true);
+        mc().options.keySprint.setDown(sprint.get() && distance > 2.5);
+        mc().options.keyJump.setDown(node.getY() > mc().player.blockPosition().getY()
+                || (mc().player.horizontalCollision && mc().player.onGround()));
+    }
+
+    // ---------------------------------------------------------------- chopping
+
+    private void mineBlock(BlockPos pos) {
+        if (mc().player == null || mc().gameMode == null) {
+            return;
+        }
+        if (breakCooldown > 0) {
+            breakCooldown--;
+            return;
+        }
+        if (!inReach(pos)) {
+            return;
+        }
+
+        Vec3 center = Vec3.atCenterOf(pos);
+        lookAt(center, aimSpeed.getFloat() * 2f);
+
+        Direction face = faceFor(pos);
+        if (!destroying) {
+            mc().gameMode.startDestroyBlock(pos, face);
+            destroying = true;
+        } else {
+            mc().gameMode.continueDestroyBlock(pos, face);
+        }
+
+        if (isLog(pos) || canBreakObstacle(pos)) {
+            // Still there: keep swinging next tick.
+            return;
+        }
+
+        destroying = false;
+        breakCooldown = 2;
+        if (pos.equals(target)) {
+            target = null;
+            path.clear();
+            pathIndex = 0;
+            repathCooldown = 0;
+        }
+        if (pos.equals(obstacle)) {
+            obstacle = null;
+        }
+    }
+
+    private Direction faceFor(BlockPos pos) {
+        Vec3 eye = mc().player.getEyePosition();
+        Vec3 center = Vec3.atCenterOf(pos);
+        double dx = center.x - eye.x;
+        double dy = center.y - eye.y;
+        double dz = center.z - eye.z;
+        double ax = Math.abs(dx);
+        double ay = Math.abs(dy);
+        double az = Math.abs(dz);
+        if (ay > ax && ay > az) {
+            return dy > 0 ? Direction.DOWN : Direction.UP;
+        }
+        if (ax > az) {
+            return dx > 0 ? Direction.WEST : Direction.EAST;
+        }
+        return dz > 0 ? Direction.NORTH : Direction.SOUTH;
+    }
+
+    private boolean inReach(BlockPos pos) {
+        if (mc().player == null) {
+            return false;
+        }
+        Vec3 eye = mc().player.getEyePosition();
+        Vec3 center = Vec3.atCenterOf(pos);
+        return eye.distanceTo(center) <= 4.4 && eye.distanceTo(center) > 0.4;
+    }
+
+    private void lookAt(Vec3 point, float speed) {
+        if (mc().player == null) {
+            return;
+        }
+        Vec3 eye = mc().player.getEyePosition();
+        double dx = point.x - eye.x;
+        double dy = point.y - eye.y;
+        double dz = point.z - eye.z;
+
+        float targetYaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90f;
+        float targetPitch = (float) -(Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * (180.0 / Math.PI));
+
+        float step = Math.max(1f, speed);
+        float yaw = mc().player.getYRot() + Mth.clamp(Mth.wrapDegrees(targetYaw - mc().player.getYRot()), -step, step);
+        float pitch = Mth.clamp(mc().player.getXRot() + Mth.clamp(targetPitch - mc().player.getXRot(), -step, step), -90f, 90f);
+
+        mc().player.setYRot(Mth.wrapDegrees(yaw));
+        mc().player.setXRot(pitch);
+    }
+
+    // ---------------------------------------------------------------- render
+
+    @Override
+    public void onWorldRender(WorldRender.Frame frame) {
+        if (!showPath.get() && !showTarget.get()) {
+            return;
+        }
+        int pathArgb = pathColor.getArgb();
+        int targetArgb = targetColor.getArgb();
+
+        if (showPath.get() && path.size() > 1) {
+            for (int i = Math.max(0, pathIndex); i < path.size() - 1; i++) {
+                Vec3 from = Vec3.atBottomCenterOf(path.get(i)).add(0, 0.35, 0);
+                Vec3 to = Vec3.atBottomCenterOf(path.get(i + 1)).add(0, 0.35, 0);
+                frame.line(from, to, pathArgb, 2.2f, true);
+            }
+            for (int i = Math.max(0, pathIndex); i < path.size(); i++) {
+                BlockPos node = path.get(i);
+                AABB box = new AABB(
+                        node.getX() + 0.18, node.getY() + 0.02, node.getZ() + 0.18,
+                        node.getX() + 0.82, node.getY() + 0.16, node.getZ() + 0.82);
+                frame.fill(box, pathArgb, true);
+            }
+        }
+
+        if (showTarget.get() && target != null) {
+            AABB box = new AABB(target).inflate(0.03);
+            frame.outline(box, targetArgb, 2.0f, true);
+        }
+    }
+
+    public BlockPos getTarget() {
+        return target;
+    }
+
+    public List<BlockPos> getPath() {
+        return path;
+    }
+}
