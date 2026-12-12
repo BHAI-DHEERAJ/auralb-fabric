@@ -54,6 +54,7 @@ public final class AuraLB implements ClientModInitializer {
     public void onInitializeClient() {
         config.load();
         WorldRender.init();
+        com.auralb.client.command.CommandManager.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             moduleManager.onTick();

@@ -32,4 +32,18 @@ public abstract class ClientInputMixin {
         keyPresses = Input.EMPTY;
         moveVector = Vec2.ZERO;
     }
+
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void auralb$applyMoveOverride(CallbackInfo ci) {
+        if (!com.auralb.client.util.MoveOverride.isActive()) {
+            return;
+        }
+        float forward = com.auralb.client.util.MoveOverride.forward();
+        float sideways = com.auralb.client.util.MoveOverride.sideways();
+        keyPresses = new Input(forward > 0.1f, forward < -0.1f, sideways < -0.1f, sideways > 0.1f,
+                com.auralb.client.util.MoveOverride.jump(),
+                com.auralb.client.util.MoveOverride.sneak(),
+                com.auralb.client.util.MoveOverride.sprint());
+        moveVector = new Vec2(sideways, forward);
+    }
 }

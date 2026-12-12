@@ -1,6 +1,9 @@
 package com.auralb.client.module;
 
+import com.auralb.client.module.modules.AntiAFK;
+import com.auralb.client.module.modules.AutoMLG;
 import com.auralb.client.module.modules.AutoMine;
+import com.auralb.client.module.modules.Baritone;
 import com.auralb.client.module.modules.BlockESP;
 import com.auralb.client.module.modules.ClickGuiModule;
 import com.auralb.client.module.modules.ESP;
@@ -41,6 +44,9 @@ public final class ModuleManager {
         }
 
         register(new TriggerBot());
+        register(new AntiAFK());
+        register(new AutoMLG());
+        register(new Baritone());
         register(new AutoMine());
         register(new ESP());
         register(new ItemESP());

@@ -13,6 +13,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -56,7 +57,7 @@ public class TriggerBot extends Module {
             return;
         }
         // 1.9+ combat: never swing before the cooldown bar is full.
-        if (onlyReady.get() && mc().player.getAttackStrengthScale(0f) < 0.92f) {
+        if (onlyReady.get() && mc().player.getAttackStrengthScale(0.5f) < 0.92f) {
             return;
         }
         if (weaponOnly.get() && !isWeapon()) {
@@ -99,14 +100,16 @@ public class TriggerBot extends Module {
     }
 
     private Entity resolveTarget() {
-        double maxRange = range.get();
+        // Reach is decided by the server: never aim beyond the vanilla entity interaction range,
+        // otherwise the attack packet is ignored and the trigger appears to "sometimes" work.
+        double maxRange = Math.min(range.get(), mc().player.entityInteractionRange() + 0.05);
 
         if (priority.is("Crosshair")) {
             HitResult hit = mc().hitResult;
-            if (hit instanceof EntityHitResult entityHit) {
-                return valid(entityHit.getEntity(), maxRange) ? entityHit.getEntity() : null;
+            if (hit instanceof EntityHitResult entityHit && valid(entityHit.getEntity(), maxRange)) {
+                return entityHit.getEntity();
             }
-            return null;
+            return raycastEntity(maxRange);
         }
 
         Entity best = null;
@@ -120,6 +123,30 @@ public class TriggerBot extends Module {
                     : mc().player.distanceTo(entity);
             if (value < bestValue) {
                 bestValue = value;
+                best = entity;
+            }
+        }
+        return best;
+    }
+
+    /** Own raycast so a stale vanilla pick result does not stop the trigger. */
+    private Entity raycastEntity(double reach) {
+        Vec3 eye = mc().player.getEyePosition();
+        Vec3 look = Vec3.directionFromRotation(mc().player.getXRot(), mc().player.getYRot());
+        Vec3 end = eye.add(look.scale(reach));
+        Entity best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Entity entity : com.auralb.client.util.Entities.all()) {
+            if (!valid(entity, reach)) {
+                continue;
+            }
+            java.util.Optional<Vec3> hit = entity.getBoundingBox().inflate(0.12).clip(eye, end);
+            if (hit.isEmpty()) {
+                continue;
+            }
+            double distance = hit.get().distanceToSqr(eye);
+            if (distance < bestDistance) {
+                bestDistance = distance;
                 best = entity;
             }
         }

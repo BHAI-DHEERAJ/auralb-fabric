@@ -1,0 +1,144 @@
+package com.auralb.client.command;
+
+import com.auralb.client.AuraLB;
+import com.auralb.client.module.Module;
+import com.auralb.client.module.modules.Baritone;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+
+import java.util.Locale;
+
+/**
+ * Dot commands typed into chat: {@code .bind <module> <key>}, {@code .go <x> <z>} and friends.
+ *
+ * <p>Messages starting with a dot are cancelled before they reach the server and handled locally.
+ * Feedback goes to the action bar so it never spams chat.</p>
+ */
+public final class CommandManager {
+
+    private CommandManager() {
+    }
+
+    public static void init() {
+        ClientSendMessageEvents.ALLOW_CHAT.register(message -> {
+            if (message == null || message.isEmpty() || message.charAt(0) != '.') {
+                return true;
+            }
+            try {
+                handle(message.substring(1));
+            } catch (Throwable throwable) {
+                reply("§c" + throwable.getMessage());
+            }
+            return false;
+        });
+    }
+
+    public static void reply(String text) {
+        Minecraft mc = Minecraft.getInstance();
+        AuraLB.LOGGER.info("[AuraLB] {}", text);
+        if (mc.gui != null) {
+            mc.gui.hud.setOverlayMessage(Component.literal("§bAuraLB §7» §f" + text), false);
+        }
+    }
+
+    private static void handle(String input) {
+        String[] parts = input.trim().split("\\s+");
+        if (parts.length == 0 || parts[0].isEmpty()) {
+            return;
+        }
+        switch (parts[0].toLowerCase(Locale.ROOT)) {
+            case "bind" -> bind(parts);
+            case "unbind" -> {
+                Module module = module(parts, 1);
+                if (module != null) {
+                    module.setKeybind(Module.UNBOUND);
+                    reply(module.getName() + " unbound");
+                }
+            }
+            case "toggle" -> {
+                Module module = module(parts, 1);
+                if (module != null) {
+                    module.toggle();
+                    reply(module.getName() + " " + (module.isEnabled() ? "§aon" : "§coff"));
+                }
+            }
+            case "go", "goto", "walk" -> go(parts);
+            case "stop" -> {
+                Baritone baritone = AuraLB.get().getModuleManager().get(Baritone.class);
+                if (baritone != null) {
+                    baritone.stopWalking();
+                }
+                reply("Stopped walking");
+            }
+            case "help" -> reply(".bind <module> <key> | .unbind <module> | .toggle <module> | .go <x> <y> <z> | .stop");
+            default -> reply("Unknown command ." + parts[0] + " — try .help");
+        }
+    }
+
+    private static void bind(String[] parts) {
+        Module module = module(parts, 1);
+        if (module == null) {
+            return;
+        }
+        if (parts.length < 3) {
+            reply("Usage: .bind " + module.getName() + " <key>");
+            return;
+        }
+        String name = parts[2].toUpperCase(Locale.ROOT);
+        InputConstants.Key key = InputConstants.getKey(name);
+        if (key == InputConstants.UNKNOWN || key.getValue() < 0) {
+            reply("Unknown key " + parts[2]);
+            return;
+        }
+        module.setKeybind(key.getValue());
+        reply(module.getName() + " bound to " + key.getName());
+    }
+
+    private static Module module(String[] parts, int index) {
+        if (parts.length <= index) {
+            reply("Missing module name");
+            return null;
+        }
+        Module module = AuraLB.get().getModuleManager().get(parts[index]);
+        if (module == null) {
+            reply("No module named " + parts[index]);
+        }
+        return module;
+    }
+
+    private static void go(String[] parts) {
+        if (parts.length < 3) {
+            reply("Usage: .go <x> <z> or .go <x> <y> <z>");
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) {
+            reply("Join a world first");
+            return;
+        }
+        try {
+            int x = Integer.parseInt(parts[1]);
+            int y;
+            int z;
+            if (parts.length >= 4) {
+                y = Integer.parseInt(parts[2]);
+                z = Integer.parseInt(parts[3]);
+            } else {
+                y = mc.player.getBlockY();
+                z = Integer.parseInt(parts[2]);
+            }
+            Baritone baritone = AuraLB.get().getModuleManager().get(Baritone.class);
+            if (baritone == null) {
+                reply("Baritone module missing");
+                return;
+            }
+            baritone.setGoal(new BlockPos(x, y, z));
+            reply("Walking to " + x + " " + y + " " + z);
+        } catch (NumberFormatException exception) {
+            reply("Coordinates must be whole numbers");
+        }
+    }
+}
