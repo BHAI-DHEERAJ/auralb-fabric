@@ -38,6 +38,11 @@ public abstract class ClientInputMixin {
         if (!com.auralb.client.util.MoveOverride.isActive()) {
             return;
         }
+        // The freecam freezes the body; a path walker must not fight it.
+        Freecam freecam = Freecam.active();
+        if (freecam != null && freecam.isEnabled() && freecam.hasCamera() && freecam.isFreezing()) {
+            return;
+        }
         float forward = com.auralb.client.util.MoveOverride.forward();
         float sideways = com.auralb.client.util.MoveOverride.sideways();
         keyPresses = new Input(forward > 0.1f, forward < -0.1f, sideways < -0.1f, sideways > 0.1f,

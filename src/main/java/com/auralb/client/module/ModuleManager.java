@@ -4,12 +4,17 @@ import com.auralb.client.module.modules.AntiAFK;
 import com.auralb.client.module.modules.AutoMLG;
 import com.auralb.client.module.modules.AutoMine;
 import com.auralb.client.module.modules.Baritone;
+import com.auralb.client.module.modules.AutoOre;
 import com.auralb.client.module.modules.BlockESP;
 import com.auralb.client.module.modules.ClickGuiModule;
+import com.auralb.client.module.modules.Critical;
 import com.auralb.client.module.modules.ESP;
 import com.auralb.client.module.modules.Freecam;
+import com.auralb.client.module.modules.Fov;
 import com.auralb.client.module.modules.Fullbright;
+import com.auralb.client.module.modules.Sprint;
 import com.auralb.client.module.modules.XRay;
+import com.auralb.client.module.modules.Zoom;
 import com.auralb.client.module.modules.ItemESP;
 import com.auralb.client.module.modules.Hud;
 import com.auralb.client.module.modules.LogGrinder;
@@ -44,14 +49,19 @@ public final class ModuleManager {
         }
 
         register(new TriggerBot());
+        register(new Critical());
+        register(new Sprint());
         register(new AntiAFK());
         register(new AutoMLG());
         register(new Baritone());
+        register(new AutoOre());
         register(new AutoMine());
         register(new ESP());
         register(new ItemESP());
         register(new Fullbright());
         register(new XRay());
+        register(new Fov());
+        register(new Zoom());
         register(new Freecam());
         register(new Nametags());
         register(new StorageESP());
@@ -102,6 +112,11 @@ public final class ModuleManager {
                 continue;
             }
             boolean down = InputConstants.isKeyDown(key);
+            if (module.isHoldMode()) {
+                // Hold modules follow the key directly; they never toggle. A screen releases them.
+                module.setEnabled(down && mc.gui.screen() == null);
+                continue;
+            }
             if (down && !heldKeys.contains(key)) {
                 if (mc.gui.screen() == null) {
                     module.toggle();

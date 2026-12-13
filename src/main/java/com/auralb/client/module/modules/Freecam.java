@@ -11,24 +11,24 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Detaches the camera from the player.
+ * Detached spectator camera.
  *
- * <p>The camera render state is rewritten at the <em>head</em> of
- * {@code Camera#extractRenderState}, so the orientation quaternion, view-rotation matrix,
- * block position and frustum are all derived from the detached camera rather than the body.
- * Writing to the state afterwards leaves every derived matrix holding the player's values,
- * which is what made the camera feel glued and unrotatable.
+ * <p>The camera transform is applied inside {@code Camera#update}, so the position, the rotation
+ * quaternion, the view matrix and the cull frustum are all derived from the freecam values before
+ * the render state is copied. That is what lets the camera look and fly anywhere: the freecam has
+ * its own yaw/pitch, taken from raw mouse movement, and never writes to the player.
  *
- * <p>Movement runs on the tick (20 Hz) into {@code pos}, while {@link #getCameraPosition(float)}
- * lerps between {@code prevPos} and {@code pos} per frame, so motion is smooth at any framerate.
+ * <p>The look math is the same as vanilla's {@code MouseHandler#turnPlayer}: sensitivity cubed,
+ * times eight, times the {@code Entity#turn} scale of 0.15. The old version skipped the cube and
+ * the factor of eight, which made the camera turn five to ten times too slowly.
  */
 public class Freecam extends Module {
 
     private static Freecam active;
 
-    private final NumberSetting speed = add(new NumberSetting("Speed", 1.0, 0.2, 8.0, 0.1));
-    private final NumberSetting sprintMultiplier = add(new NumberSetting("Sprint x", 2.6, 1.0, 6.0, 0.1));
-    private final NumberSetting smoothness = add(new NumberSetting("Smoothness", 0.55, 0.0, 1.0, 0.01));
+    private final NumberSetting speed = add(new NumberSetting("Speed", 1.0, 0.1, 10.0, 0.1));
+    private final NumberSetting sprintMultiplier = add(new NumberSetting("Sprint x", 2.5, 1.0, 6.0, 0.1));
+    private final NumberSetting smoothness = add(new NumberSetting("Smoothness", 0.35, 0.0, 0.95, 0.05));
     private final NumberSetting lookSpeed = add(new NumberSetting("Look Speed", 1.0, 0.2, 3.0, 0.05));
     private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 128.0, 8.0, 512.0, 1.0, "m"));
     private final BoolSetting mouseLook = add(new BoolSetting("Mouse Look", true));
@@ -45,7 +45,7 @@ public class Freecam extends Module {
     private float pitch;
 
     public Freecam() {
-        super("Freecam", "Detached spectator camera with smoothed flight.", Category.RENDER);
+        super("Freecam", "Detached spectator camera with smooth flight.", Category.RENDER);
         setKeybind(InputConstants.KEY_V);
     }
 
@@ -186,47 +186,48 @@ public class Freecam extends Module {
 
         prevPos = pos;
 
-        boolean typing = mc().gui.screen() != null;
-        Vec3 desired = Vec3.ZERO;
+        // A screen has the keyboard and mouse; the camera holds still instead of drifting.
+        if (mc().gui.screen() != null) {
+            velocity = Vec3.ZERO;
+            return;
+        }
 
-        if (!typing) {
-            Vec3 forward = Vec3.directionFromRotation(pitch, yaw);
-            Vec3 right = Vec3.directionFromRotation(0f, yaw + 90f);
+        Vec3 forward = Vec3.directionFromRotation(pitch, yaw);
+        Vec3 right = Vec3.directionFromRotation(0f, yaw + 90f);
+        Vec3 wish = Vec3.ZERO;
 
-            if (mc().options.keyUp.isDown()) {
-                desired = desired.add(forward);
+        if (mc().options.keyUp.isDown()) {
+            wish = wish.add(forward);
+        }
+        if (mc().options.keyDown.isDown()) {
+            wish = wish.subtract(forward);
+        }
+        if (mc().options.keyLeft.isDown()) {
+            wish = wish.subtract(right);
+        }
+        if (mc().options.keyRight.isDown()) {
+            wish = wish.add(right);
+        }
+        if (vertical.get()) {
+            if (mc().options.keyJump.isDown()) {
+                wish = wish.add(0, 1, 0);
             }
-            if (mc().options.keyDown.isDown()) {
-                desired = desired.subtract(forward);
-            }
-            if (mc().options.keyLeft.isDown()) {
-                desired = desired.subtract(right);
-            }
-            if (mc().options.keyRight.isDown()) {
-                desired = desired.add(right);
-            }
-            if (vertical.get()) {
-                if (mc().options.keyJump.isDown()) {
-                    desired = desired.add(0, 1, 0);
-                }
-                if (mc().options.keyShift.isDown()) {
-                    desired = desired.add(0, -1, 0);
-                }
+            if (mc().options.keyShift.isDown()) {
+                wish = wish.add(0, -1, 0);
             }
         }
 
-        double step = speed.get() * 0.32;
+        double flight = speed.get();
         if (mc().options.keySprint.isDown()) {
-            step *= sprintMultiplier.get();
+            flight *= sprintMultiplier.get();
         }
-
-        Vec3 target = desired.lengthSqr() > 1.0E-6
-                ? desired.normalize().scale(step)
+        Vec3 targetVelocity = wish.lengthSqr() > 1.0E-6
+                ? wish.normalize().scale(flight)
                 : Vec3.ZERO;
 
-        // Exponential approach: smoothness 0 is instant, 1 is a long glide.
-        double blend = Mth.clamp(1.0 - smoothness.get() * 0.92, 0.05, 1.0);
-        velocity = velocity.add(target.subtract(velocity).scale(blend));
+        // Exponential approach: smoothness 0 is instant, 0.95 is a long glide.
+        double blend = Mth.clamp(1.0 - smoothness.get() * 0.95, 0.05, 1.0);
+        velocity = velocity.add(targetVelocity.subtract(velocity).scale(blend));
         if (velocity.lengthSqr() < 1.0E-7) {
             velocity = Vec3.ZERO;
         }
@@ -253,10 +254,17 @@ public class Freecam extends Module {
         if (!mouseLook.get()) {
             return;
         }
-        double sensitivity = (mc().options.sensitivity().get() * 0.6 + 0.2) * lookSpeed.get();
-        yaw += (float) (deltaX * sensitivity * 0.15);
-        pitch = Mth.clamp(pitch - (float) (deltaY * sensitivity * 0.15), -90f, 90f);
-        yaw = Mth.wrapDegrees(yaw);
+        // Same curve vanilla uses, including the 0.15 scale that Entity#turn applies.
+        double sensitivity = mc().options.sensitivity().get() * 0.6 + 0.2;
+        double factor = sensitivity * sensitivity * sensitivity * 8.0 * 0.15;
+        factor *= lookSpeed.get();
+        factor *= Zoom.sensitivityScale();
+
+        double dx = mc().options.invertMouseX().get() ? -deltaX : deltaX;
+        double dy = mc().options.invertMouseY().get() ? -deltaY : deltaY;
+
+        yaw = (float) Mth.wrapDegrees(yaw + dx * factor);
+        pitch = Mth.clamp((float) (pitch + dy * factor), -90f, 90f);
     }
 
     /** Wheel ticks while flying. One notch is a tenth of the speed range. */
@@ -264,7 +272,7 @@ public class Freecam extends Module {
         if (!scrollSpeed.get() || amount == 0.0) {
             return;
         }
-        double next = Mth.clamp(speed.get() + Math.signum(amount) * 0.2, 0.2, 8.0);
+        double next = Mth.clamp(speed.get() + Math.signum(amount) * 0.1, 0.1, 10.0);
         if (Math.abs(next - speed.get()) < 1.0E-6) {
             return;
         }

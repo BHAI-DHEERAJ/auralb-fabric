@@ -1,8 +1,11 @@
 package com.auralb.client.mixin;
 
+import com.auralb.client.module.modules.Fov;
 import com.auralb.client.module.modules.Freecam;
+import com.auralb.client.module.modules.Zoom;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -10,14 +13,17 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Applies the freecam transform <em>before</em> vanilla extracts the camera render state.
+ * Camera hooks for freecam, field of view and zoom.
  *
- * <p>Doing it at the tail only moved {@code state.pos}: the orientation quaternion,
- * view-rotation matrix, block position and frustum had already been copied from the player
- * camera, so the world kept rendering from the body and the detached camera could not look
- * around. Applying it here lets vanilla derive all of those from the freecam values.
+ * <p>Freecam writes position and rotation at the <em>head</em> of {@code extractRenderState}, so
+ * every value derived later (position, block position, quaternion, view matrix) comes from the
+ * detached camera. The cull frustum is then rebuilt at the freecam position at the <em>tail</em>:
+ * the vanilla frustum is built around the body, and reusing it hid everything the camera flew to.
+ * The old code called {@code killFrustum()}, which only clears the captured-frustum cache and did
+ * not change the cull frustum at all.
  */
 @Mixin(Camera.class)
 public abstract class CameraMixin {
@@ -29,18 +35,33 @@ public abstract class CameraMixin {
     protected abstract void setRotation(float yaw, float pitch);
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))
-    private void auralb$applyFreecam(CameraRenderState state, DeltaTracker delta, CallbackInfo ci) {
+    private void auralb$freecamTransform(CameraRenderState state, DeltaTracker delta, CallbackInfo ci) {
         Freecam freecam = Freecam.active();
         if (freecam == null || !freecam.isEnabled() || !freecam.hasCamera()) {
             return;
         }
-
         float partialTick = delta == null ? 0f : delta.getGameTimeDeltaPartialTick(false);
         setPosition(freecam.getCameraPosition(partialTick));
         setRotation(freecam.getYaw(), freecam.getPitch());
+    }
 
-        // The captured frustum belongs to the player's camera position; using it here culls
-        // everything the body cannot see. Dropping it renders every section while detached.
-        ((Camera) (Object) this).killFrustum();
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void auralb$freecamFrustum(CameraRenderState state, DeltaTracker delta, CallbackInfo ci) {
+        Freecam freecam = Freecam.active();
+        if (freecam == null || !freecam.isEnabled() || !freecam.hasCamera()) {
+            return;
+        }
+        if (state.viewRotationMatrix == null || state.projectionMatrix == null || state.pos == null) {
+            return;
+        }
+        Frustum frustum = new Frustum(state.viewRotationMatrix, state.projectionMatrix);
+        frustum.prepare(state.pos.x, state.pos.y, state.pos.z);
+        state.cullFrustum = frustum;
+        state.isFrustumCaptured = false;
+    }
+
+    @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
+    private void auralb$fovOverride(float partialTick, CallbackInfoReturnable<Float> cir) {
+        cir.setReturnValue(Zoom.apply(Fov.apply(cir.getReturnValueF())));
     }
 }

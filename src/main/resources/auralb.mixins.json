@@ -8,7 +8,8 @@
     "ClientInputMixin",
     "MouseMixin",
     "LocalPlayerMixin",
-    "BlockStateXrayMixin"
+    "BlockStateXrayMixin",
+    "MultiPlayerGameModeMixin"
   ],
   "injectors": {
     "defaultRequire": 0

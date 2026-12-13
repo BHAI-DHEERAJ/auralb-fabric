@@ -98,6 +98,11 @@ public abstract class Module {
         return true;
     }
 
+    /** Hold modules are on only while their key is held (e.g. Zoom). */
+    public boolean isHoldMode() {
+        return false;
+    }
+
     public void onEnable() {
     }
 

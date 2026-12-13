@@ -1,6 +1,7 @@
 package com.auralb.client.util;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,6 +32,24 @@ public final class ToolUtil {
                 mc.getConnection().send(new ServerboundSetCarriedItemPacket(best));
             }
         }
+    }
+
+    /** Face of the block that points at the eye, used for mining packets. */
+    public static Direction faceToward(net.minecraft.world.phys.Vec3 eye,
+                                       net.minecraft.world.phys.Vec3 center) {
+        double dx = center.x - eye.x;
+        double dy = center.y - eye.y;
+        double dz = center.z - eye.z;
+        double ax = Math.abs(dx);
+        double ay = Math.abs(dy);
+        double az = Math.abs(dz);
+        if (ax >= ay && ax >= az) {
+            return dx > 0 ? Direction.WEST : Direction.EAST;
+        }
+        if (az >= ay) {
+            return dz > 0 ? Direction.NORTH : Direction.SOUTH;
+        }
+        return dy > 0 ? Direction.DOWN : Direction.UP;
     }
 
     private static float speed(Minecraft mc, int slot, BlockState state) {

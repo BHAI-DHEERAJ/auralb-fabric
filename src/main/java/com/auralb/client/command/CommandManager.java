@@ -73,8 +73,29 @@ public final class CommandManager {
                 }
                 reply("Stopped walking");
             }
-            case "help" -> reply(".bind <module> <key> | .unbind <module> | .toggle <module> | .go <x> <y> <z> | .stop");
+            case "help", "commands" -> help();
             default -> reply("Unknown command ." + parts[0] + " — try .help");
+        }
+    }
+
+    /** Prints every dot command to chat, one line each. */
+    private static void help() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) {
+            reply("Commands: bind, unbind, toggle, go, stop, help");
+            return;
+        }
+        String[] lines = {
+                "§bAuraLB §8· §7dot commands",
+                "§f.bind <module> <key> §8- §7bind a module to a key",
+                "§f.unbind <module> §8- §7remove a module bind",
+                "§f.toggle <module> §8- §7switch a module on or off",
+                "§f.go <x> <y> <z> §8- §7walk and mine to that block",
+                "§f.stop §8- §7stop the walker",
+                "§f.help §8- §7this list"
+        };
+        for (String line : lines) {
+            mc.player.sendSystemMessage(Component.literal(line));
         }
     }
 
