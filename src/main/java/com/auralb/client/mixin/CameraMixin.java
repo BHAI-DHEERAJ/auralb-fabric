@@ -18,9 +18,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Camera hooks for freecam, field of view and zoom.
  *
- * <p>Freecam writes position and rotation at the <em>head</em> of {@code extractRenderState}, so
- * every value derived later (position, block position, quaternion, view matrix) comes from the
- * detached camera. The cull frustum is then rebuilt at the freecam position at the <em>tail</em>:
+ * <p>Freecam writes its position at the <em>head</em> of {@code extractRenderState}, so every
+ * value derived later (position, block position, quaternion, view matrix) comes from the detached
+ * camera. The rotation is not touched; it stays the player's, which is vanilla look. The cull frustum is then rebuilt at the freecam position at the <em>tail</em>:
  * the vanilla frustum is built around the body, and reusing it hid everything the camera flew to.
  * The old code called {@code killFrustum()}, which only clears the captured-frustum cache and did
  * not change the cull frustum at all.
@@ -31,18 +31,16 @@ public abstract class CameraMixin {
     @Shadow
     protected abstract void setPosition(Vec3 position);
 
-    @Shadow
-    protected abstract void setRotation(float yaw, float pitch);
-
     @Inject(method = "extractRenderState", at = @At("HEAD"))
-    private void auralb$freecamTransform(CameraRenderState state, DeltaTracker delta, CallbackInfo ci) {
+    private void auralb$freecamPosition(CameraRenderState state, DeltaTracker delta, CallbackInfo ci) {
         Freecam freecam = Freecam.active();
         if (freecam == null || !freecam.isEnabled() || !freecam.hasCamera()) {
             return;
         }
+        // Only the position is moved. The rotation stays the player's, so the mouse turns the
+        // camera exactly like vanilla turns the player.
         float partialTick = delta == null ? 0f : delta.getGameTimeDeltaPartialTick(false);
         setPosition(freecam.getCameraPosition(partialTick));
-        setRotation(freecam.getYaw(), freecam.getPitch());
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))

@@ -11,41 +11,32 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Detached spectator camera.
+ * Detached camera.
  *
- * <p>The camera transform is applied inside {@code Camera#update}, so the position, the rotation
- * quaternion, the view matrix and the cull frustum are all derived from the freecam values before
- * the render state is copied. That is what lets the camera look and fly anywhere: the freecam has
- * its own yaw/pitch, taken from raw mouse movement, and never writes to the player.
- *
- * <p>The look math is the same as vanilla's {@code MouseHandler#turnPlayer}: sensitivity cubed,
- * times eight, times the {@code Entity#turn} scale of 0.15. The old version skipped the cube and
- * the factor of eight, which made the camera turn five to ten times too slowly.
+ * <p>Same model as the classic legit freecam: the mouse turns the <em>player</em>, so looking
+ * around is exactly vanilla — same sensitivity, same smoothing, no custom look math. The camera
+ * then sits at a point away from the body, and WASD moves that point relative to the player yaw.
+ * The body is pinned, so the player does not walk while the camera flies.
  */
 public class Freecam extends Module {
 
     private static Freecam active;
 
-    private final NumberSetting speed = add(new NumberSetting("Speed", 1.0, 0.1, 10.0, 0.1));
-    private final NumberSetting sprintMultiplier = add(new NumberSetting("Sprint x", 2.5, 1.0, 6.0, 0.1));
-    private final NumberSetting smoothness = add(new NumberSetting("Smoothness", 0.35, 0.0, 0.95, 0.05));
-    private final NumberSetting lookSpeed = add(new NumberSetting("Look Speed", 1.0, 0.2, 3.0, 0.05));
+    private final NumberSetting speed = add(new NumberSetting("Speed", 2.5, 0.5, 10.0, 0.5));
     private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 128.0, 8.0, 512.0, 1.0, "m"));
-    private final BoolSetting mouseLook = add(new BoolSetting("Mouse Look", true));
-    private final BoolSetting vertical = add(new BoolSetting("Vertical", true));
+    private final BoolSetting disableOnDamage = add(new BoolSetting("Disable on damage", true));
     private final BoolSetting freezePlayer = add(new BoolSetting("Freeze Player", true));
     private final BoolSetting scrollSpeed = add(new BoolSetting("Scroll Speed", true));
-    private final BoolSetting blockInteractions = add(new BoolSetting("Block Interactions", true));
+    private final BoolSetting allowDigging = add(new BoolSetting("Allow digging", false));
+    private final BoolSetting allowInteracting = add(new BoolSetting("Allow interacting", false));
+    private final BoolSetting allowPlacing = add(new BoolSetting("Allow placing", false));
 
     private Vec3 pos;
     private Vec3 prevPos;
     private Vec3 anchor;
-    private Vec3 velocity = Vec3.ZERO;
-    private float yaw;
-    private float pitch;
 
     public Freecam() {
-        super("Freecam", "Detached spectator camera with smooth flight.", Category.RENDER);
+        super("Freecam", "Leave your body and look around. Camera-only, position packets keep flowing.", Category.RENDER);
         setKeybind(InputConstants.KEY_V);
     }
 
@@ -61,33 +52,37 @@ public class Freecam extends Module {
         return active != null && active.isEnabled() && active.hasCamera();
     }
 
-    public boolean isMouseLook() {
-        return mouseLook.get();
-    }
-
     public boolean isFreezing() {
         return freezePlayer.get();
     }
 
-    /** True while the body is pinned and its position packets are rewritten. */
-    public boolean isAnchored() {
-        return freezePlayer.get() && anchor != null;
+    public boolean allowDigging() {
+        return allowDigging.get();
+    }
+
+    public boolean allowPlacing() {
+        return allowPlacing.get();
+    }
+
+    public boolean allowInteracting() {
+        return allowInteracting.get();
+    }
+
+    /** Camera yaw is the player yaw; kept for callers that ask for it. */
+    public float getYaw() {
+        return mc().player == null ? 0f : mc().player.getYRot();
+    }
+
+    public float getPitch() {
+        return mc().player == null ? 0f : mc().player.getXRot();
     }
 
     /**
-     * Pins the body in place and makes the server agree.
-     *
-     * <p>Called from {@code LocalPlayerMixin} at the end of {@code LocalPlayer#tick} (so client
-     * physics cannot drift the body) and at the head of {@code sendPosition} (so the movement
-     * packet carries the anchor instead of wherever physics put the body). Something that moves
-     * the player more than eight blocks in one tick is a server teleport, so the anchor follows
-     * it rather than fighting it.
+     * Pins the body in place, sets its rotation to the camera rotation, and makes the server
+     * agree. Called at the end of {@code LocalPlayer#tick} and at the head of {@code sendPosition}.
+     * A jump larger than eight blocks in one tick is a server teleport, so the anchor follows it.
      */
     public void anchorPlayer(LocalPlayer player) {
-        if (!freezePlayer.get()) {
-            armAnchor(player);
-            return;
-        }
         if (anchor == null) {
             anchor = player.position();
             return;
@@ -96,27 +91,17 @@ public class Freecam extends Module {
             anchor = player.position();
             return;
         }
-        player.setPos(anchor);
-        player.setOldPosAndRot();
-        player.setDeltaMovement(Vec3.ZERO);
-        player.resetFallDistance();
+        if (freezePlayer.get()) {
+            player.setPos(anchor);
+            player.setOldPosAndRot();
+            player.setDeltaMovement(Vec3.ZERO);
+            player.resetFallDistance();
+        }
+        player.setSprinting(false);
     }
 
-    /** Called while the module is enabled but the body is not frozen. */
-    public void armAnchor(LocalPlayer player) {
-        anchor = player.position();
-    }
-
-    public boolean blocksInteractions() {
-        return blockInteractions.get();
-    }
-
-    public float getYaw() {
-        return yaw;
-    }
-
-    public float getPitch() {
-        return pitch;
+    public Vec3 getCameraPosition() {
+        return pos == null ? Vec3.ZERO : pos;
     }
 
     /** Frame-interpolated camera position, so 20 Hz movement reads as continuous. */
@@ -134,33 +119,15 @@ public class Freecam extends Module {
                 Mth.lerp(t, prevPos.z, pos.z));
     }
 
-    public Vec3 getCameraPosition() {
-        return pos == null ? Vec3.ZERO : pos;
-    }
-
-    public double getDistanceToPlayer() {
-        if (pos == null || mc().player == null) {
-            return 0.0;
-        }
-        return pos.distanceTo(mc().player.getEyePosition());
-    }
-
-    public double getCurrentSpeed() {
-        return speed.get();
-    }
-
     @Override
     public void onEnable() {
         active = this;
-        velocity = Vec3.ZERO;
         if (mc().player == null) {
             return;
         }
+        anchor = mc().player.position();
         pos = mc().player.getEyePosition();
         prevPos = pos;
-        anchor = mc().player.position();
-        yaw = mc().player.getYRot();
-        pitch = mc().player.getXRot();
     }
 
     @Override
@@ -169,7 +136,6 @@ public class Freecam extends Module {
         pos = null;
         prevPos = null;
         anchor = null;
-        velocity = Vec3.ZERO;
     }
 
     @Override
@@ -177,63 +143,51 @@ public class Freecam extends Module {
         if (mc().player == null || mc().level == null) {
             return;
         }
+        if (disableOnDamage.get() && mc().player.hurtTime != 0) {
+            setEnabled(false);
+            return;
+        }
         if (pos == null) {
             pos = mc().player.getEyePosition();
             prevPos = pos;
-            yaw = mc().player.getYRot();
-            pitch = mc().player.getXRot();
+            anchor = mc().player.position();
         }
 
         prevPos = pos;
 
-        // A screen has the keyboard and mouse; the camera holds still instead of drifting.
+        // A screen owns the keys; the camera holds still.
         if (mc().gui.screen() != null) {
-            velocity = Vec3.ZERO;
             return;
         }
 
-        Vec3 forward = Vec3.directionFromRotation(pitch, yaw);
-        Vec3 right = Vec3.directionFromRotation(0f, yaw + 90f);
-        Vec3 wish = Vec3.ZERO;
+        double step = 0.215 * speed.get();
+        float yaw = mc().player.getYRot();
 
         if (mc().options.keyUp.isDown()) {
-            wish = wish.add(forward);
+            pos = pos.add(horizontal(yaw, step));
         }
         if (mc().options.keyDown.isDown()) {
-            wish = wish.subtract(forward);
+            pos = pos.subtract(horizontal(yaw, step));
         }
         if (mc().options.keyLeft.isDown()) {
-            wish = wish.subtract(right);
+            pos = pos.add(horizontal(yaw - 90f, step));
         }
         if (mc().options.keyRight.isDown()) {
-            wish = wish.add(right);
+            pos = pos.add(horizontal(yaw + 90f, step));
         }
-        if (vertical.get()) {
-            if (mc().options.keyJump.isDown()) {
-                wish = wish.add(0, 1, 0);
-            }
-            if (mc().options.keyShift.isDown()) {
-                wish = wish.add(0, -1, 0);
-            }
+        if (mc().options.keyJump.isDown()) {
+            pos = pos.add(0, 0.93 * step, 0);
+        }
+        if (mc().options.keyShift.isDown()) {
+            pos = pos.subtract(0, 0.93 * step, 0);
         }
 
-        double flight = speed.get();
-        if (mc().options.keySprint.isDown()) {
-            flight *= sprintMultiplier.get();
-        }
-        Vec3 targetVelocity = wish.lengthSqr() > 1.0E-6
-                ? wish.normalize().scale(flight)
-                : Vec3.ZERO;
-
-        // Exponential approach: smoothness 0 is instant, 0.95 is a long glide.
-        double blend = Mth.clamp(1.0 - smoothness.get() * 0.95, 0.05, 1.0);
-        velocity = velocity.add(targetVelocity.subtract(velocity).scale(blend));
-        if (velocity.lengthSqr() < 1.0E-7) {
-            velocity = Vec3.ZERO;
-        }
-
-        pos = pos.add(velocity);
         leash();
+    }
+
+    private static Vec3 horizontal(float yaw, double step) {
+        double rad = Math.toRadians(yaw);
+        return new Vec3(-Math.sin(rad) * step, 0, Math.cos(rad) * step);
     }
 
     private void leash() {
@@ -245,26 +199,7 @@ public class Freecam extends Module {
         Vec3 offset = pos.subtract(origin);
         if (offset.lengthSqr() > max * max) {
             pos = origin.add(offset.normalize().scale(max));
-            velocity = Vec3.ZERO;
         }
-    }
-
-    /** Raw cursor delta for this frame, forwarded by the mouse mixin. */
-    public void addLook(double deltaX, double deltaY) {
-        if (!mouseLook.get()) {
-            return;
-        }
-        // Same curve vanilla uses, including the 0.15 scale that Entity#turn applies.
-        double sensitivity = mc().options.sensitivity().get() * 0.6 + 0.2;
-        double factor = sensitivity * sensitivity * sensitivity * 8.0 * 0.15;
-        factor *= lookSpeed.get();
-        factor *= Zoom.sensitivityScale();
-
-        double dx = mc().options.invertMouseX().get() ? -deltaX : deltaX;
-        double dy = mc().options.invertMouseY().get() ? -deltaY : deltaY;
-
-        yaw = (float) Mth.wrapDegrees(yaw + dx * factor);
-        pitch = Mth.clamp((float) (pitch + dy * factor), -90f, 90f);
     }
 
     /** Wheel ticks while flying. One notch is a tenth of the speed range. */
@@ -272,7 +207,7 @@ public class Freecam extends Module {
         if (!scrollSpeed.get() || amount == 0.0) {
             return;
         }
-        double next = Mth.clamp(speed.get() + Math.signum(amount) * 0.1, 0.1, 10.0);
+        double next = Mth.clamp(speed.get() + Math.signum(amount) * 0.1, 0.5, 10.0);
         if (Math.abs(next - speed.get()) < 1.0E-6) {
             return;
         }

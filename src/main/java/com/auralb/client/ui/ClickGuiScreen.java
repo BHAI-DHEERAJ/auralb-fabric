@@ -279,7 +279,11 @@ public class ClickGuiScreen extends Screen {
         List<Module> list = visibleModules(panel.category);
         float contentHeight = measure(list, panel);
         float open = panel.anim.get();
-        float panelHeight = HEADER_H + (panel.collapsed ? 0 : Math.max(0, contentHeight)) * open;
+        float fullHeight = HEADER_H + (panel.collapsed ? 0 : Math.max(0, contentHeight)) * open;
+        // A panel never grows past the bottom of the screen; the rest is reached by scrolling.
+        float available = Math.max(HEADER_H + 48f, vh - panel.y - 10f);
+        float panelHeight = Math.min(fullHeight, available);
+        panel.height = panelHeight;
         int accent = config.getAccent();
         int accent2 = config.getAccentSecondary();
 
@@ -797,11 +801,14 @@ public class ClickGuiScreen extends Screen {
         float my = (float) mouseY / scale;
         for (Panel panel : panels) {
             float pw = config.getPanelWidth().getFloat();
-            List<Module> list = visibleModules(panel.category);
-            float content = measure(list, panel);
-            float visible = Math.max(1f, content - HEADER_H);
-            if (inside(mx, my, panel.x, panel.y, pw, HEADER_H + visible)) {
-                panel.scroll = Math.max(0f, Math.min(content, panel.scroll - (float) vertical * 18f));
+            if (panel.collapsed || panel.height <= HEADER_H) {
+                continue;
+            }
+            float content = measure(visibleModules(panel.category), panel);
+            float viewHeight = panel.height - HEADER_H;
+            float maxScroll = Math.max(0f, content - viewHeight);
+            if (inside(mx, my, panel.x, panel.y, pw, panel.height)) {
+                panel.scroll = Math.max(0f, Math.min(maxScroll, panel.scroll - (float) vertical * 18f));
                 return true;
             }
         }
@@ -959,6 +966,7 @@ public class ClickGuiScreen extends Screen {
         float x;
         float y;
         float scroll;
+        float height;
         boolean collapsed;
         boolean moved;
 
