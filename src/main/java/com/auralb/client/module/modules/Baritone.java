@@ -103,7 +103,7 @@ public class Baritone extends Module {
         if (mc().player == null || mc().level == null || mc().gameMode == null) {
             return;
         }
-        if (mc().gui.screen() != null || mc().player.isDeadOrDying()) {
+        if (mc().player.isDeadOrDying()) {
             MoveOverride.clear();
             return;
         }

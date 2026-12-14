@@ -116,7 +116,7 @@ public class SugarcaneFarm extends Module {
         if (mc().player == null || mc().level == null || mc().gameMode == null) {
             return;
         }
-        if (mc().gui.screen() != null || mc().player.isDeadOrDying() || Freecam.isActive()) {
+        if (mc().player.isDeadOrDying() || Freecam.isActive()) {
             if (mc().gameMode != null) {
                 mc().gameMode.stopDestroyBlock();
             }

@@ -23,6 +23,7 @@ one-line version switch for newer drops — see [Version](#version).
 | **LogGrinder** | World | Baritone-lite tree farm: walks to the nearest tree, chops the trunk bottom-first, picks the drops up, draws the route. |
 | **CleanSpace** | World | Mines the blocks around you and previews the ones still in the queue. |
 | **SugarcaneFarm** | World | Sends `/rtp`, scans for sugar cane, walks to it, mines it, picks up the drops and repeats. |
+| **CobblestoneMiner** | World | Walks to stone with the same route finder, mines it, collects the cobblestone and digs down when the scan finds nothing. |
 | **ClickGUI** | Client | The glass interface itself. |
 
 ## ClickGUI

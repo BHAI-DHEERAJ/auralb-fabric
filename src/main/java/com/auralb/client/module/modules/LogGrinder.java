@@ -72,8 +72,8 @@ public class LogGrinder extends Module {
     private final NumberSetting aimSpeed = add(new NumberSetting("Aim Speed", 6.0, 1.0, 20.0, 1.0));
     private final ColorSetting pathColor = add(new ColorSetting("Path Color", 0xFF54E38B));
     private final ColorSetting targetColor = add(new ColorSetting("Target Color", 0xFFFFB454));
-    private final BoolSetting pickUp = add(new BoolSetting("Pick Up Wood", true));
-    private final BoolSetting onlyWood = add(new BoolSetting("Only Wood", true));
+    private final BoolSetting pickUp = add(new BoolSetting("Pick Up Drops", true));
+    private final BoolSetting onlyWood = add(new BoolSetting("Filter Drops", true));
     private final NumberSetting pickUpRange = add(new NumberSetting("Pickup Range", 14.0, 2.0, 48.0, 1.0, "m"));
 
     private final List<BlockPos> path = new ArrayList<>();
@@ -94,8 +94,12 @@ public class LogGrinder extends Module {
     private boolean destroying;
 
     public LogGrinder() {
-        super("LogGrinder", "Baritone-style tree farm: paths to logs and chops them until stopped.",
-                Category.WORLD);
+        this("LogGrinder", "Baritone-style tree farm: paths to logs and chops them until stopped.");
+    }
+
+    /** Lets a sibling module reuse the pathing and chopping loop with its own block type. */
+    protected LogGrinder(String name, String description) {
+        super(name, description, Category.WORLD);
     }
 
     @Override
@@ -147,7 +151,8 @@ public class LogGrinder extends Module {
         if (mc().player == null || mc().level == null || mc().gameMode == null) {
             return;
         }
-        if (mc().gui.screen() != null || mc().player.isDeadOrDying() || Freecam.isActive()) {
+        // Deliberately runs with a GUI open: the bot keeps working while ESC is up.
+        if (mc().player.isDeadOrDying() || Freecam.isActive()) {
             releaseKeys();
             return;
         }
@@ -155,7 +160,7 @@ public class LogGrinder extends Module {
         equipAxe();
 
         // Target lost (broken, unloaded, or turned into something else) -> drop the route.
-        if (target != null && !isLog(target)) {
+        if (target != null && !isTargetBlock(target)) {
             target = null;
             clearPath();
             repathCooldown = 0;
@@ -408,7 +413,7 @@ public class LogGrinder extends Module {
         if (!onlyWood.get()) {
             return true;
         }
-        return stack.is(holder -> holder.is(ItemTags.LOGS));
+        return isWantedStack(stack);
     }
 
 
@@ -451,7 +456,7 @@ public class LogGrinder extends Module {
         double bestScore = Double.MAX_VALUE;
 
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-r, -6, -r), origin.offset(r, 8, r))) {
-            if (!mc().level.isLoaded(pos) || !isLog(pos)) {
+            if (!mc().level.isLoaded(pos) || !isTargetBlock(pos)) {
                 continue;
             }
             BlockPos immutablePos = pos.immutable();
@@ -463,7 +468,7 @@ public class LogGrinder extends Module {
                 continue;
             }
             // Only the bottom of a trunk: a segment with a log under it waits its turn.
-            if (isLog(immutablePos.below())) {
+            if (!isTargetBase(immutablePos)) {
                 continue;
             }
             double score = distance
@@ -476,12 +481,23 @@ public class LogGrinder extends Module {
         return best;
     }
 
-    private boolean isLog(BlockPos pos) {
+    /** The block type this module walks to and breaks. */
+    protected boolean isTargetBlock(BlockPos pos) {
         if (!mc().level.isLoaded(pos)) {
             return false;
         }
         BlockState state = mc().level.getBlockState(pos);
         return state.is(BlockTags.LOGS, s -> true);
+    }
+
+    /** False when another target block sits below this one, so the trunk is chopped from its base. */
+    protected boolean isTargetBase(BlockPos pos) {
+        return !isTargetBlock(pos.below());
+    }
+
+    /** Drop filter when {@code Filter Drops} is on. */
+    protected boolean isWantedStack(ItemStack stack) {
+        return stack.is(holder -> holder.is(ItemTags.LOGS));
     }
 
     private boolean canBreakObstacle(BlockPos pos) {
@@ -810,7 +826,7 @@ public class LogGrinder extends Module {
 
     // ---------------------------------------------------------------- chopping
 
-    private void mineBlock(BlockPos pos) {
+    protected void mineBlock(BlockPos pos) {
         if (mc().player == null || mc().gameMode == null) {
             return;
         }
@@ -834,7 +850,7 @@ public class LogGrinder extends Module {
             mc().gameMode.continueDestroyBlock(pos, face);
         }
 
-        if (isLog(pos) || canBreakObstacle(pos)) {
+        if (isTargetBlock(pos) || canBreakObstacle(pos)) {
             // Still there: keep swinging next tick.
             return;
         }
@@ -869,7 +885,7 @@ public class LogGrinder extends Module {
         return dz > 0 ? Direction.NORTH : Direction.SOUTH;
     }
 
-    private boolean inReach(BlockPos pos) {
+    protected boolean inReach(BlockPos pos) {
         if (mc().player == null) {
             return false;
         }
