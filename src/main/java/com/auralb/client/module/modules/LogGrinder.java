@@ -89,6 +89,9 @@ public class LogGrinder extends Module {
 
     private int repathCooldown;
     private int stuckTicks;
+    private int noMoveTicks;
+    private double lastX = Double.NaN;
+    private double lastZ = Double.NaN;
     private double lastDistance = Double.MAX_VALUE;
     private int breakCooldown;
     private boolean destroying;
@@ -138,6 +141,9 @@ public class LogGrinder extends Module {
      */
     private void releaseKeys() {
         MoveOverride.clear();
+        noMoveTicks = 0;
+        lastX = Double.NaN;
+        lastZ = Double.NaN;
     }
 
     private void clearPath() {
@@ -228,6 +234,7 @@ public class LogGrinder extends Module {
             }
             lookAt(Vec3.atCenterOf(target), aimSpeed.getFloat());
             steerTo(Vec3.atCenterOf(target), false);
+            pushIfStuck(Vec3.atCenterOf(target));
             return;
         }
         if (pathIndex >= path.size() || !target.equals(pathGoal)) {
@@ -811,6 +818,38 @@ public class LogGrinder extends Module {
 
         lookAt(center.add(0, 0.6, 0), aimSpeed.getFloat());
         steerTo(center, sprint.get());
+        pushIfStuck(center);
+    }
+
+    /**
+     * Last resort when the input routes produce no motion at all (hook missing, keys swallowed by
+     * a screen): push the body toward the node directly. Stops as soon as the player moves.
+     */
+    private void pushIfStuck(Vec3 point) {
+        if (mc().player == null) {
+            return;
+        }
+        double moved = Double.isNaN(lastX) ? 1.0
+                : Math.abs(mc().player.getX() - lastX) + Math.abs(mc().player.getZ() - lastZ);
+        lastX = mc().player.getX();
+        lastZ = mc().player.getZ();
+        if (moved > 0.02) {
+            noMoveTicks = 0;
+            return;
+        }
+        if (++noMoveTicks < 10) {
+            return;
+        }
+
+        Vec3 flat = new Vec3(point.x - mc().player.getX(), 0, point.z - mc().player.getZ());
+        if (flat.lengthSqr() < 1.0E-4) {
+            return;
+        }
+        Vec3 step = flat.normalize().scale(0.215);
+        double y = point.y > mc().player.getY() + 0.5 && mc().player.onGround()
+                ? 0.42
+                : mc().player.getDeltaMovement().y;
+        mc().player.setDeltaMovement(step.x, y, step.z);
     }
 
     /** Applies walk input through {@link MoveOverride}, which is not reset by the keyboard. */
