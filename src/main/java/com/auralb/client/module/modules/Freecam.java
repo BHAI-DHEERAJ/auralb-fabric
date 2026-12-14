@@ -102,7 +102,6 @@ public class Freecam extends Module {
             player.setSprinting(false);
             try {
                 player.input.keyPresses = net.minecraft.world.entity.player.Input.EMPTY;
-                player.input.moveVector = new net.minecraft.world.phys.Vec2(0.0F, 0.0F);
             } catch (Throwable ignored) {
             }
             try {
