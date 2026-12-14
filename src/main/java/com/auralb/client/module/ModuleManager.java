@@ -6,6 +6,7 @@ import com.auralb.client.module.modules.AutoMine;
 import com.auralb.client.module.modules.Baritone;
 import com.auralb.client.module.modules.AutoOre;
 import com.auralb.client.module.modules.BlockESP;
+import com.auralb.client.module.modules.CleanSpace;
 import com.auralb.client.module.modules.ClickGuiModule;
 import com.auralb.client.module.modules.Critical;
 import com.auralb.client.module.modules.ESP;
@@ -56,6 +57,7 @@ public final class ModuleManager {
         register(new Baritone());
         register(new AutoOre());
         register(new AutoMine());
+        register(new CleanSpace());
         register(new ESP());
         register(new ItemESP());
         register(new Fullbright());
