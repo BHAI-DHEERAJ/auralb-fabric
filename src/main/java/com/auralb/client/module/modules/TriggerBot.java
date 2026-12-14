@@ -69,6 +69,11 @@ public class TriggerBot extends Module {
         }
 
         mc().gameMode.attack(mc().player, target);
+        try {
+            mc().player.displayClientMessage(
+                    net.minecraft.network.chat.Component.literal("TriggerBot: attacking " + target.getName().getString()), false);
+        } catch (Throwable ignored) {
+        }
         if (swing.get()) {
             mc().player.swing(InteractionHand.MAIN_HAND,
                     mc().player.getMainHandItem().getAttackAnimation(), false);
