@@ -23,7 +23,7 @@ public class Freecam extends Module {
 
     private static Freecam active;
 
-    private final NumberSetting speed = add(new NumberSetting("Speed", 2.5, 0.5, 10.0, 0.5));
+    private final NumberSetting speed = add(new NumberSetting("Speed", 2.5, 0.0, 10.0, 0.5));
     private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 128.0, 8.0, 512.0, 1.0, "m"));
     private final BoolSetting disableOnDamage = add(new BoolSetting("Disable on damage", true));
     private final BoolSetting freezePlayer = add(new BoolSetting("Freeze Player", true));
@@ -94,18 +94,13 @@ public class Freecam extends Module {
             return;
         }
         if (freezePlayer.get()) {
-            if (player.onGround()) {
-                player.setPos(anchor);
-                player.setOldPosAndRot();
-                player.setDeltaMovement(Vec3.ZERO);
-                player.resetFallDistance();
-                anchor = player.position();
-            } else {
-                // In the air the body keeps its normal motion: gravity and the jump run to the end,
-                // so enabling freecam mid-jump no longer leaves the body hanging in the air.
-                // The anchor follows it down, so the body is pinned again once it lands.
-                anchor = player.position();
-            }
+            // Pin the body completely: no gravity, no jump, no walk, no sneak drift.
+            player.setPos(anchor);
+            player.setOldPosAndRot();
+            player.setDeltaMovement(Vec3.ZERO);
+            player.resetFallDistance();
+            player.setSprinting(false);
+            anchor = player.position();
         }
         player.setSprinting(false);
     }
