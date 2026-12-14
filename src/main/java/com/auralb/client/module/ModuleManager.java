@@ -1,6 +1,7 @@
 package com.auralb.client.module;
 
 import com.auralb.client.module.modules.AntiAFK;
+import com.auralb.client.module.modules.AutoQuiz;
 import com.auralb.client.module.modules.AutoMLG;
 import com.auralb.client.module.modules.AutoMine;
 import com.auralb.client.module.modules.Baritone;
@@ -61,6 +62,7 @@ public final class ModuleManager {
         register(new Critical());
         register(new Sprint());
         register(new AntiAFK());
+        register(new AutoQuiz());
         register(new AutoMLG());
         register(new Baritone());
         register(new WalkTo());
