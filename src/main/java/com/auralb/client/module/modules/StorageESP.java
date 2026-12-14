@@ -43,6 +43,10 @@ public class StorageESP extends Module {
     private final BoolSetting boxes = add(new BoolSetting("Boxes", true));
     private final BoolSetting fill = add(new BoolSetting("Fill", true));
     private final BoolSetting labels = add(new BoolSetting("Labels", false));
+    private final BoolSetting tracer = add(new BoolSetting("Tracer", false));
+    private final NumberSetting tracerWidth = add(new NumberSetting("Tracer Width", 1.2, 0.5, 5.0, 0.1));
+    private final NumberSetting tracerOffset = add(new NumberSetting("Tracer Start", 0.6, 0.0, 3.0, 0.1));
+    private final BoolSetting tracerWalls = add(new BoolSetting("Tracer Through Walls", true));
     private final ColorSetting chestColor = add(new ColorSetting("Chest Color", 0xFFFFC857));
     private final ColorSetting shulkerColor = add(new ColorSetting("Shulker Color", 0xFFB388FF));
     private final ColorSetting furnaceColor = add(new ColorSetting("Furnace Color", 0xFFFF8A65));
@@ -165,6 +169,15 @@ public class StorageESP extends Module {
             }
             if (fill.get()) {
                 frame.fill(bounds, ColorUtil.withAlpha(accent, 0.18f), true);
+            }
+        }
+
+        if (tracer.get()) {
+            Vec3 start = frame.camera().add(Vec3.directionFromRotation(mc().player.getXRot(),
+                    mc().player.getYRot()).scale(tracerOffset.get()));
+            for (Entry entry : entries) {
+                frame.line(start, Vec3.atCenterOf(entry.pos()), color(entry.kind()),
+                        tracerWidth.getFloat(), tracerWalls.get());
             }
         }
 

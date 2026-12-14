@@ -11,6 +11,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Locale;
 
@@ -30,6 +31,8 @@ public class ItemESP extends Module {
     private final BoolSetting box = add(new BoolSetting("Box", true));
     private final BoolSetting fill = add(new BoolSetting("Fill", false));
     private final BoolSetting tracer = add(new BoolSetting("Tracer", false));
+    private final NumberSetting tracerWidth = add(new NumberSetting("Tracer Width", 1.2, 0.5, 5.0, 0.1));
+    private final NumberSetting tracerOffset = add(new NumberSetting("Tracer Start", 0.6, 0.0, 3.0, 0.1));
     private final BoolSetting names = add(new BoolSetting("Names", true));
     private final BoolSetting counts = add(new BoolSetting("Stack Count", true));
     private final BoolSetting throughWalls = add(new BoolSetting("Through Walls", true));
@@ -39,6 +42,12 @@ public class ItemESP extends Module {
 
     public ItemESP() {
         super("ItemESP", "Boxes, tracers and labels for dropped items.", Category.RENDER);
+    }
+
+    /** Point in front of the eyes where the tracer lines begin. */
+    private Vec3 tracerStart(WorldRender.Frame frame, double offset) {
+        Vec3 look = Vec3.directionFromRotation(mc().player.getXRot(), mc().player.getYRot());
+        return frame.camera().add(look.scale(offset));
     }
 
     @Override
@@ -79,7 +88,8 @@ public class ItemESP extends Module {
                 frame.fill(bounds, fillArgb, walls);
             }
             if (tracer.get()) {
-                frame.line(frame.camera(), entity.position(), accent, width.getFloat(), walls);
+                frame.line(tracerStart(frame, tracerOffset.get()), entity.position(),
+                        accent, tracerWidth.getFloat(), walls);
             }
             if (names.get()) {
                 String name = stack.getHoverName().getString();

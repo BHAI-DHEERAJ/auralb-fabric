@@ -5,7 +5,7 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "CameraMixin",
-    "ClientInputMixin",
+    "KeyboardInputMixin",
     "MouseMixin",
     "LocalPlayerMixin",
     "OptionsMixin",
