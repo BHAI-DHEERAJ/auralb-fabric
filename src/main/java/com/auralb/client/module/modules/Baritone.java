@@ -4,6 +4,7 @@ import com.auralb.client.command.CommandManager;
 import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
+import com.auralb.client.setting.ColorSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.util.MoveOverride;
 import com.auralb.client.util.Pathfinder;
@@ -14,6 +15,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -38,6 +40,8 @@ public class Baritone extends Module {
     private final NumberSetting maxHardness = add(new NumberSetting("Max Hardness", 30.0, 0.5, 100.0, 0.5));
     private final BoolSetting autoTool = add(new BoolSetting("Auto Tool", true));
     private final BoolSetting highlight = add(new BoolSetting("Highlight", true));
+    private final BoolSetting showPath = add(new BoolSetting("Show Path", true));
+    private final ColorSetting pathColor = add(new ColorSetting("Path Color", 0xFF57E0FF));
 
     private final List<BlockPos> path = new ArrayList<>();
     private int index;
@@ -167,6 +171,18 @@ public class Baritone extends Module {
 
     @Override
     public void onWorldRender(WorldRender.Frame frame) {
+        if (showPath.get() && !path.isEmpty() && mc().player != null) {
+            int color = pathColor.getArgb();
+            Vec3 from = mc().player.position().add(0, 0.4, 0);
+            for (int i = Math.max(0, index); i < path.size(); i++) {
+                Vec3 to = Vec3.atBottomCenterOf(path.get(i)).add(0, 0.35, 0);
+                frame.line(from, to, color, 2.2f, true);
+                from = to;
+            }
+            if (goal != null) {
+                frame.outline(new AABB(goal).inflate(0.04), color, 1.8f, true);
+            }
+        }
         if (!highlight.get() || mineTarget == null || mc().level == null) {
             return;
         }

@@ -5,6 +5,7 @@ import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.ColorSetting;
 import com.auralb.client.setting.NumberSetting;
+import com.auralb.client.util.MoveOverride;
 import com.auralb.client.util.WorldRender;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -79,6 +80,9 @@ public class LogGrinder extends Module {
     private BlockPos pathGoal;
     private ItemEntity drop;
     private final Set<UUID> ignoredDrops = new HashSet<>();
+    private final Set<BlockPos> ignoredLogs = new HashSet<>();
+    private int dropTicks;
+    private double lastDropDistance = Double.MAX_VALUE;
     private int pathIndex;
     private BlockPos target;
     private BlockPos obstacle;
@@ -111,7 +115,10 @@ public class LogGrinder extends Module {
     private void reset() {
         clearPath();
         drop = null;
+        dropTicks = 0;
+        lastDropDistance = Double.MAX_VALUE;
         ignoredDrops.clear();
+        ignoredLogs.clear();
         target = null;
         obstacle = null;
         repathCooldown = 0;
@@ -121,10 +128,12 @@ public class LogGrinder extends Module {
         destroying = false;
     }
 
+    /**
+     * Stops the walk. Movement goes through {@link MoveOverride} because the key states are reset by
+     * the keyboard handler every tick, so holding {@code keyUp} down here did nothing.
+     */
     private void releaseKeys() {
-        mc().options.keyUp.setDown(false);
-        mc().options.keyJump.setDown(false);
-        mc().options.keySprint.setDown(false);
+        MoveOverride.clear();
     }
 
     private void clearPath() {
@@ -149,6 +158,7 @@ public class LogGrinder extends Module {
         if (target != null && !isLog(target)) {
             target = null;
             clearPath();
+            repathCooldown = 0;
         }
 
         // 1. Whatever trunk is already in reach gets swung at first; drops keep on the ground.
@@ -199,13 +209,44 @@ public class LogGrinder extends Module {
             repathCooldown--;
             return;
         }
-        if (path.isEmpty() || pathIndex >= path.size() || !target.equals(pathGoal)) {
+        if (path.isEmpty()) {
+            if (!target.equals(pathGoal)) {
+                buildPath(target);
+                return;
+            }
+            // Already on the closest walkable node, but the trunk is still out of reach.
+            // Edge straight at it; a tree that never comes closer is dropped.
+            stuckTicks++;
+            if (stuckTicks > 40) {
+                ignoreTarget();
+                return;
+            }
+            lookAt(Vec3.atCenterOf(target), aimSpeed.getFloat());
+            steerTo(Vec3.atCenterOf(target), false);
+            return;
+        }
+        if (pathIndex >= path.size() || !target.equals(pathGoal)) {
             clearPath();
             buildPath(target);
             return;
         }
 
         walk();
+    }
+
+    /** Forgets the current trunk so the scan looks somewhere else. */
+    private void ignoreTarget() {
+        if (target != null) {
+            ignoredLogs.add(target.immutable());
+            if (ignoredLogs.size() > 512) {
+                ignoredLogs.clear();
+            }
+        }
+        target = null;
+        clearPath();
+        stuckTicks = 0;
+        repathCooldown = 10;
+        releaseKeys();
     }
 
     // ---------------------------------------------------------------- pickup
@@ -223,44 +264,110 @@ public class LogGrinder extends Module {
     private boolean collectDrops() {
         if (drop != null && (drop.isRemoved() || !drop.isAlive() || !isWantedDrop(drop))) {
             drop = null;
+            dropTicks = 0;
         }
         if (drop == null) {
             drop = findNearestDrop();
+            dropTicks = 0;
+            stuckTicks = 0;
+            lastDropDistance = Double.MAX_VALUE;
         }
         if (drop == null) {
             return false;
         }
 
-        double distance = mc().player.position().distanceTo(drop.position());
-        if (distance <= 1.1) {
-            // Standing in it: the server collects on the next tick. Nothing left to path to.
-            drop = null;
+        Vec3 dropPos = drop.position();
+        Vec3 feet = mc().player.position();
+        double horizontal = Math.hypot(dropPos.x - feet.x, dropPos.z - feet.z);
+        double vertical = Math.abs(dropPos.y - feet.y);
+
+        // Close enough for the server to hand it over: stand still and wait for it to vanish.
+        if (horizontal <= 1.0 && vertical <= 1.8) {
+            releaseKeys();
+            dropTicks++;
+            if (dropTicks > 30) {
+                forgetDrop();
+            }
+            return true;
+        }
+        dropTicks = 0;
+
+        // No progress towards the drop for three seconds means it is walled off.
+        if (horizontal >= lastDropDistance - 0.02) {
+            stuckTicks++;
+            if (stuckTicks > 60) {
+                forgetDrop();
+                return false;
+            }
+        } else {
+            stuckTicks = 0;
+            lastDropDistance = horizontal;
+        }
+
+        // Short and open: walk straight at it. The A* route for a drop next to the player
+        // is often a single node, which used to look like "no path" and dropped the item.
+        if (horizontal <= 8.0 && openWayTo(drop.blockPosition())) {
             clearPath();
-            return false;
+            lookAt(dropPos.add(0, 0.2, 0), aimSpeed.getFloat());
+            steerTo(dropPos, true);
+            return true;
         }
 
         BlockPos goal = drop.blockPosition();
-        if (repathCooldown > 0) {
-            repathCooldown--;
-            return true;
-        }
         if (path.isEmpty() || pathIndex >= path.size() || !goal.equals(pathGoal)) {
             clearPath();
             buildPath(goal);
-            if (path.isEmpty()) {
-                // Unreachable (void, sealed cave, inside a wall): stop asking for this one.
-                ignoredDrops.add(drop.getUUID());
-                if (ignoredDrops.size() > 64) {
-                    ignoredDrops.clear();
-                }
-                drop = null;
-                repathCooldown = 10;
+            if (!goal.equals(pathGoal)) {
+                forgetDrop();
                 return false;
+            }
+            if (path.isEmpty()) {
+                lookAt(dropPos, aimSpeed.getFloat());
+                steerTo(dropPos, false);
             }
             return true;
         }
 
         walk();
+        return true;
+    }
+
+    private void forgetDrop() {
+        if (drop != null) {
+            ignoredDrops.add(drop.getUUID());
+            if (ignoredDrops.size() > 64) {
+                ignoredDrops.clear();
+            }
+        }
+        drop = null;
+        dropTicks = 0;
+        lastDropDistance = Double.MAX_VALUE;
+        stuckTicks = 0;
+        clearPath();
+        repathCooldown = 10;
+        releaseKeys();
+    }
+
+    /** True when a straight line to {@code goal} stays on walkable ground (no wall, no gap). */
+    private boolean openWayTo(BlockPos goal) {
+        if (mc().player == null || mc().level == null) {
+            return false;
+        }
+        Vec3 from = mc().player.position();
+        Vec3 to = Vec3.atCenterOf(goal);
+        double dx = to.x - from.x;
+        double dz = to.z - from.z;
+        int steps = (int) Math.ceil(Math.sqrt(dx * dx + dz * dz) / 0.4);
+        if (steps <= 0) {
+            return true;
+        }
+        for (int i = 1; i <= steps; i++) {
+            double t = i / (double) steps;
+            BlockPos pos = BlockPos.containing(from.x + dx * t, from.y, from.z + dz * t);
+            if (!canStand(pos) && !canStand(pos.above()) && !canStand(pos.below())) {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -347,18 +454,23 @@ public class LogGrinder extends Module {
             if (!mc().level.isLoaded(pos) || !isLog(pos)) {
                 continue;
             }
-            double distance = Math.sqrt(pos.distSqr(origin));
+            BlockPos immutablePos = pos.immutable();
+            if (ignoredLogs.contains(immutablePos)) {
+                continue;
+            }
+            double distance = Math.sqrt(immutablePos.distSqr(origin));
             if (distance > radius) {
                 continue;
             }
-            // Prefer the trunk bottom: same log column, lower is better.
-            if (!isLog(pos.below()) && !isLog(pos.above())) {
+            // Only the bottom of a trunk: a segment with a log under it waits its turn.
+            if (isLog(immutablePos.below())) {
                 continue;
             }
-            double score = distance + pos.getY() * 0.1;
+            double score = distance
+                    + Math.max(0, immutablePos.getY() - origin.getY()) * 0.2;
             if (score < bestScore) {
                 bestScore = score;
-                best = pos.immutable();
+                best = immutablePos;
             }
         }
         return best;
@@ -391,6 +503,7 @@ public class LogGrinder extends Module {
             return;
         }
         repathCooldown = 6;
+        pathGoal = goal;
 
         BlockPos start = mc().player.blockPosition();
         if (!canStand(start)) {
@@ -402,8 +515,16 @@ public class LogGrinder extends Module {
 
         List<BlockPos> goals = new ArrayList<>();
         for (BlockPos candidate : neighbours(goal, 2)) {
-            if (canStand(candidate)) {
+            if (canStand(candidate) && reaches(candidate, goal)) {
                 goals.add(candidate);
+            }
+        }
+        if (goals.isEmpty()) {
+            // Wide tree or a log in the air: look one block further out before giving up.
+            for (BlockPos candidate : neighbours(goal, 3)) {
+                if (canStand(candidate) && reaches(candidate, goal)) {
+                    goals.add(candidate);
+                }
             }
         }
         if (goals.isEmpty()) {
@@ -471,6 +592,15 @@ public class LogGrinder extends Module {
         pathGoal = goal;
         stuckTicks = 0;
         lastDistance = Double.MAX_VALUE;
+    }
+
+    /** True when a player standing on {@code node} can reach the block at {@code block}. */
+    private boolean reaches(BlockPos node, BlockPos block) {
+        double eyeY = node.getY() + 1.62;
+        double dx = block.getX() - node.getX();
+        double dy = block.getY() + 0.5 - eyeY;
+        double dz = block.getZ() - node.getZ();
+        return dx * dx + dy * dy + dz * dz <= 4.2 * 4.2;
     }
 
     private static final class Node {
@@ -664,11 +794,18 @@ public class LogGrinder extends Module {
         }
 
         lookAt(center.add(0, 0.6, 0), aimSpeed.getFloat());
+        steerTo(center, sprint.get());
+    }
 
-        mc().options.keyUp.setDown(true);
-        mc().options.keySprint.setDown(sprint.get() && distance > 2.5);
-        mc().options.keyJump.setDown(node.getY() > mc().player.blockPosition().getY()
-                || (mc().player.horizontalCollision && mc().player.onGround()));
+    /** Applies walk input through {@link MoveOverride}, which is not reset by the keyboard. */
+    private void steerTo(Vec3 point, boolean sprint) {
+        if (mc().player == null) {
+            return;
+        }
+        boolean jump = point.y > mc().player.getY() + 0.5
+                || (mc().player.horizontalCollision && mc().player.onGround());
+        boolean run = sprint && mc().player.position().distanceTo(point) > 2.5;
+        MoveOverride.forward(jump, run);
     }
 
     // ---------------------------------------------------------------- chopping
@@ -684,6 +821,7 @@ public class LogGrinder extends Module {
         if (!inReach(pos)) {
             return;
         }
+        releaseKeys();
 
         Vec3 center = Vec3.atCenterOf(pos);
         lookAt(center, aimSpeed.getFloat() * 2f);
@@ -770,18 +908,28 @@ public class LogGrinder extends Module {
         int pathArgb = pathColor.getArgb();
         int targetArgb = targetColor.getArgb();
 
-        if (showPath.get() && path.size() > 1) {
-            for (int i = Math.max(0, pathIndex); i < path.size() - 1; i++) {
-                Vec3 from = Vec3.atBottomCenterOf(path.get(i)).add(0, 0.35, 0);
-                Vec3 to = Vec3.atBottomCenterOf(path.get(i + 1)).add(0, 0.35, 0);
-                frame.line(from, to, pathArgb, 2.2f, true);
-            }
-            for (int i = Math.max(0, pathIndex); i < path.size(); i++) {
-                BlockPos node = path.get(i);
-                AABB box = new AABB(
-                        node.getX() + 0.18, node.getY() + 0.02, node.getZ() + 0.18,
-                        node.getX() + 0.82, node.getY() + 0.16, node.getZ() + 0.82);
-                frame.fill(box, pathArgb, true);
+        if (showPath.get()) {
+            int first = Math.max(0, pathIndex);
+            Vec3 from = mc().player == null
+                    ? Vec3.ZERO
+                    : mc().player.position().add(0, 0.4, 0);
+            if (!path.isEmpty()) {
+                for (int i = first; i < path.size(); i++) {
+                    Vec3 to = Vec3.atBottomCenterOf(path.get(i)).add(0, 0.35, 0);
+                    frame.line(from, to, pathArgb, 2.2f, true);
+                    from = to;
+                }
+                // Footprint of every node still to visit.
+                for (int i = first; i < path.size(); i++) {
+                    BlockPos node = path.get(i);
+                    AABB box = new AABB(
+                            node.getX() + 0.18, node.getY() + 0.02, node.getZ() + 0.18,
+                            node.getX() + 0.82, node.getY() + 0.16, node.getZ() + 0.82);
+                    frame.fill(box, pathArgb, true);
+                }
+            } else if (target != null) {
+                // Straight approach: no route yet, so show the line the bot will walk.
+                frame.line(from, Vec3.atCenterOf(target), pathArgb, 2.0f, true);
             }
         }
 

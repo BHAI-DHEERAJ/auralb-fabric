@@ -20,7 +20,8 @@ one-line version switch for newer drops — see [Version](#version).
 | **Nametags** | Render | Distance-scaled plates with coloured health, distance and optional background. |
 | **Tracer** | Render | Lines from the crosshair to tracked entities. |
 | **HUD** | Client | Glass watermark, live module list, FPS and ping, scaled and dimmable. |
-| **LogGrinder** | World | Baritone-lite tree farm: A* route, axe swap, chop loop, rendered path. |
+| **LogGrinder** | World | Baritone-lite tree farm: walks to the nearest tree, chops the trunk bottom-first, picks the drops up, draws the route. |
+| **CleanSpace** | World | Mines the blocks around you and previews the ones still in the queue. |
 | **ClickGUI** | Client | The glass interface itself. |
 
 ## ClickGUI
