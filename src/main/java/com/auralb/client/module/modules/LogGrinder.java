@@ -76,6 +76,7 @@ public class LogGrinder extends Module {
     private final BoolSetting pickUp = add(new BoolSetting("Pick Up Drops", true));
     private final BoolSetting onlyWood = add(new BoolSetting("Filter Drops", true));
     private final NumberSetting pickUpRange = add(new NumberSetting("Pickup Range", 14.0, 2.0, 48.0, 1.0, "m"));
+    private final NumberSetting scanInterval = add(new NumberSetting("Scan Interval", 10.0, 1.0, 60.0, 1.0, "ticks"));
 
     private final List<BlockPos> path = new ArrayList<>();
     private BlockPos pathGoal;
@@ -89,6 +90,7 @@ public class LogGrinder extends Module {
     private BlockPos obstacle;
 
     private int repathCooldown;
+    private int scanCooldown;
     private int stuckTicks;
     private int noMoveTicks;
     private double lastX = Double.NaN;
@@ -128,6 +130,7 @@ public class LogGrinder extends Module {
         target = null;
         obstacle = null;
         repathCooldown = 0;
+        scanCooldown = 0;
         stuckTicks = 0;
         lastDistance = Double.MAX_VALUE;
         breakCooldown = 0;
@@ -186,7 +189,13 @@ public class LogGrinder extends Module {
 
         // 3. Pick the next tree.
         if (target == null) {
+            if (scanCooldown > 0) {
+                scanCooldown--;
+                releaseKeys();
+                return;
+            }
             target = findNearestLog();
+            scanCooldown = (int) Math.max(1, scanInterval.get());
             if (target == null) {
                 releaseKeys();
                 if (stopWhenDone.get()) {

@@ -6,6 +6,7 @@ import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -13,11 +14,8 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Detached camera.
  *
- * <p>Same model as the classic legit freecam: the mouse turns the <em>player</em>, so looking
- * around is exactly vanilla — same sensitivity, same smoothing, no custom look math. The camera
- * then sits at a point away from the body, and WASD moves that point relative to the player yaw.
- * The body is pinned on the ground, so the player does not walk while the camera flies. In the
- * air the body keeps normal physics, so a jump still comes back down.
+ * <p>The mouse turns the player, so looking around is vanilla. WASD moves the camera point relative
+ * to the player yaw. The body is pinned, so the player does not walk while the camera flies.
  */
 public class Freecam extends Module {
 
@@ -69,7 +67,6 @@ public class Freecam extends Module {
         return allowInteracting.get();
     }
 
-    /** Camera yaw is the player yaw; kept for callers that ask for it. */
     public float getYaw() {
         return mc().player == null ? 0f : mc().player.getYRot();
     }
@@ -78,12 +75,6 @@ public class Freecam extends Module {
         return mc().player == null ? 0f : mc().player.getXRot();
     }
 
-    /**
-     * Holds the body where it stands while it is on the ground, and lets normal motion run while
-     * it is in the air. Called at the end of {@code LocalPlayer#tick} and at the head of
-     * {@code sendPosition}. A jump larger than eight blocks in one tick is a server teleport, so
-     * the anchor follows it.
-     */
     public void anchorPlayer(LocalPlayer player) {
         if (anchor == null) {
             anchor = player.position();
@@ -93,37 +84,38 @@ public class Freecam extends Module {
             anchor = player.position();
             return;
         }
-        if (freezePlayer.get()) {
-            // Pin the body completely: no gravity, no jump, no walk, no sneak drift.
-            player.setPos(anchor);
-            player.setOldPosAndRot();
-            player.setDeltaMovement(Vec3.ZERO);
-            player.resetFallDistance();
-            player.setSprinting(false);
-            try {
-                player.input.keyPresses = net.minecraft.world.entity.player.Input.EMPTY;
-            } catch (Throwable ignored) {
-            }
-            try {
-                mc().options.keyUp.setDown(false);
-                mc().options.keyDown.setDown(false);
-                mc().options.keyLeft.setDown(false);
-                mc().options.keyRight.setDown(false);
-                mc().options.keyJump.setDown(false);
-                mc().options.keyShift.setDown(false);
-                mc().options.keySprint.setDown(false);
-            } catch (Throwable ignored) {
-            }
-            anchor = player.position();
+        if (!freezePlayer.get()) {
+            return;
         }
+        player.setPos(anchor);
+        player.setOldPosAndRot();
+        player.setDeltaMovement(Vec3.ZERO);
+        player.resetFallDistance();
         player.setSprinting(false);
+        try {
+            player.input.keyPresses = net.minecraft.world.entity.player.Input.EMPTY;
+        } catch (Throwable ignored) {
+        }
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.options != null) {
+                mc.options.keyUp.setDown(false);
+                mc.options.keyDown.setDown(false);
+                mc.options.keyLeft.setDown(false);
+                mc.options.keyRight.setDown(false);
+                mc.options.keyJump.setDown(false);
+                mc.options.keyShift.setDown(false);
+                mc.options.keySprint.setDown(false);
+            }
+        } catch (Throwable ignored) {
+        }
+        anchor = player.position();
     }
 
     public Vec3 getCameraPosition() {
         return pos == null ? Vec3.ZERO : pos;
     }
 
-    /** Frame-interpolated camera position, so 20 Hz movement reads as continuous. */
     public Vec3 getCameraPosition(float partialTick) {
         if (pos == null) {
             return Vec3.ZERO;
@@ -174,31 +166,54 @@ public class Freecam extends Module {
 
         prevPos = pos;
 
-        // A screen owns the keys; the camera holds still.
         if (mc().gui.screen() != null) {
             return;
         }
 
         double step = 0.215 * speed.get();
+        if (step <= 0.0) {
+            return;
+        }
+
         float yaw = mc().player.getYRot();
+        double mx = 0.0;
+        double my = 0.0;
+        double mz = 0.0;
 
         if (mc().options.keyUp.isDown()) {
-            pos = pos.add(horizontal(yaw, step));
+            Vec3 h = horizontal(yaw, 1.0);
+            mx += h.x;
+            mz += h.z;
         }
         if (mc().options.keyDown.isDown()) {
-            pos = pos.subtract(horizontal(yaw, step));
+            Vec3 h = horizontal(yaw, 1.0);
+            mx -= h.x;
+            mz -= h.z;
         }
         if (mc().options.keyLeft.isDown()) {
-            pos = pos.add(horizontal(yaw - 90f, step));
+            Vec3 h = horizontal(yaw - 90f, 1.0);
+            mx += h.x;
+            mz += h.z;
         }
         if (mc().options.keyRight.isDown()) {
-            pos = pos.add(horizontal(yaw + 90f, step));
+            Vec3 h = horizontal(yaw + 90f, 1.0);
+            mx += h.x;
+            mz += h.z;
         }
         if (mc().options.keyJump.isDown()) {
-            pos = pos.add(0, 0.93 * step, 0);
+            my += 1.0;
         }
         if (mc().options.keyShift.isDown()) {
-            pos = pos.subtract(0, 0.93 * step, 0);
+            my -= 1.0;
+        }
+
+        double len = Math.sqrt(mx * mx + my * my + mz * mz);
+        if (len > 1.0E-9) {
+            double inv = 1.0 / len;
+            mx *= inv;
+            my *= inv;
+            mz *= inv;
+            pos = pos.add(mx * step, my * step * 0.93, mz * step);
         }
 
         leash();
@@ -221,12 +236,11 @@ public class Freecam extends Module {
         }
     }
 
-    /** Wheel ticks while flying. One notch is a tenth of the speed range. */
     public void addScroll(double amount) {
         if (!scrollSpeed.get() || amount == 0.0) {
             return;
         }
-        double next = Mth.clamp(speed.get() + Math.signum(amount) * 0.1, 0.5, 10.0);
+        double next = Mth.clamp(speed.get() + Math.signum(amount) * 0.1, 0.0, 10.0);
         if (Math.abs(next - speed.get()) < 1.0E-6) {
             return;
         }
