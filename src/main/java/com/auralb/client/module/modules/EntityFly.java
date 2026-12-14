@@ -5,24 +5,24 @@ import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.NumberSetting;
+import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * Flies for you while you ride an entity.
  *
- * <p>Mount a boat, horse, pig or strider and turn the module on. Each tick the ridden entity gets a
- * velocity from your look direction and your keys: forward/back, left/right, jump up and sneak
- * down. Gravity is switched off for the entity while the module is on, so it stays in the air.</p>
- *
- * <p>The server still checks the entity, so on a strict server the flight can be pulled back. The
- * client movement is the fastest thing a client can do.</p>
+ * <p>Mount a boat, minecart, horse, pig or strider and turn the module on. Each tick the ridden
+ * entity is moved along your look direction and your keys: forward/back, left/right, jump up and
+ * sneak down. The new position also goes to the server with a "move vehicle" packet, so the server
+ * keeps the entity with you. Gravity is off for the entity while the module is on.</p>
  */
 public class EntityFly extends Module {
 
-    private final NumberSetting speed = add(new NumberSetting("Speed", 1.0, 0.1, 10.0, 0.1));
+    private final NumberSetting speed = add(new NumberSetting("Speed", 10.0, 1.0, 60.0, 1.0, "m/s"));
     private final BoolSetting noGravity = add(new BoolSetting("No Gravity", true));
     private final BoolSetting verticalKeys = add(new BoolSetting("Vertical Keys", true));
+    private final BoolSetting sendPacket = add(new BoolSetting("Move Packet", true));
 
     private Entity lastVehicle;
 
@@ -71,6 +71,8 @@ public class EntityFly extends Module {
             lift = key(mc().options.keyJump.isDown()) - key(mc().options.keyShift.isDown());
         }
 
+        // The speed setting is blocks per second; the tick works in blocks per tick.
+        double step = speed.get() / 20.0;
         if (forward == 0.0 && strafe == 0.0 && lift == 0.0) {
             vehicle.setDeltaMovement(0.0, noGravity.get() ? 0.0 : vehicle.getDeltaMovement().y, 0.0);
             return;
@@ -93,10 +95,20 @@ public class EntityFly extends Module {
             // Looking up or down tilts the flight, like freecam movement.
             vertical = look.y * forward;
         }
+        if (vertical > 1.0) {
+            vertical = 1.0;
+        } else if (vertical < -1.0) {
+            vertical = -1.0;
+        }
 
-        double s = speed.get();
-        Vec3 velocity = new Vec3(direction.x * s, vertical * s, direction.z * s);
+        Vec3 velocity = new Vec3(direction.x * step, vertical * step, direction.z * step);
         vehicle.setDeltaMovement(velocity);
+        vehicle.setPos(vehicle.getX() + velocity.x, vehicle.getY() + velocity.y, vehicle.getZ() + velocity.z);
+        vehicle.setOldPosAndRot();
+
+        if (sendPacket.get() && mc().getConnection() != null) {
+            mc().getConnection().send(ServerboundMoveVehiclePacket.fromEntity(vehicle));
+        }
     }
 
     private void releaseVehicle() {
