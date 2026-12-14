@@ -3,6 +3,7 @@ package com.auralb.client.command;
 import com.auralb.client.AuraLB;
 import com.auralb.client.module.Module;
 import com.auralb.client.module.modules.Baritone;
+import com.auralb.client.module.modules.Waypoint;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.Minecraft;
@@ -66,6 +67,7 @@ public final class CommandManager {
                 }
             }
             case "go", "goto", "walk" -> go(parts);
+            case "waypoint", "wp", "waypoints" -> waypoint(parts);
             case "stop" -> {
                 Baritone baritone = AuraLB.get().getModuleManager().get(Baritone.class);
                 if (baritone != null) {
@@ -91,6 +93,9 @@ public final class CommandManager {
                 "§f.unbind <module> §8- §7remove a module bind",
                 "§f.toggle <module> §8- §7switch a module on or off",
                 "§f.go <x> <y> <z> §8- §7walk and mine to that block",
+                "§f.waypoint <x> <y> <z> [name] §8- §7save a waypoint",
+                "§f.waypoint <name> §8- §7walk to a saved waypoint",
+                "§f.waypoint list §8/ §f.waypoint remove <name> §8/ §f.waypoint clear",
                 "§f.stop §8- §7stop the walker",
                 "§f.help §8- §7this list"
         };
@@ -128,6 +133,116 @@ public final class CommandManager {
             reply("No module named " + parts[index]);
         }
         return module;
+    }
+
+    /**
+     * {@code .waypoint <x> <y> <z> [name]} saves a position, {@code .waypoint <name>} walks to it,
+     * and {@code list}, {@code remove <name>} and {@code clear} manage the list.
+     */
+    private static void waypoint(String[] parts) {
+        Waypoint module = AuraLB.get().getModuleManager().get(Waypoint.class);
+        if (module == null) {
+            reply("Waypoint module missing");
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (parts.length < 2) {
+            reply("Usage: .waypoint <x> <y> <z> [name] or .waypoint <name>");
+            return;
+        }
+        String action = parts[1].toLowerCase(Locale.ROOT);
+        if (action.equals("list")) {
+            if (module.entries().isEmpty()) {
+                reply("No waypoints yet");
+                return;
+            }
+            if (mc.player == null) {
+                reply(module.entries().size() + " waypoints saved");
+                return;
+            }
+            for (Waypoint.Entry entry : module.entries()) {
+                mc.player.sendSystemMessage(Component.literal("§b" + entry.name + " §7- §f"
+                        + entry.x + " " + entry.y + " " + entry.z));
+            }
+            return;
+        }
+        if (action.equals("remove") || action.equals("del") || action.equals("delete")) {
+            if (parts.length < 3) {
+                reply("Usage: .waypoint remove <name>");
+                return;
+            }
+            reply(module.remove(parts[2]) ? "Removed " + parts[2] : "No waypoint named " + parts[2]);
+            return;
+        }
+        if (action.equals("clear")) {
+            module.clear();
+            reply("All waypoints cleared");
+            return;
+        }
+        if (mc.player == null) {
+            reply("Join a world first");
+            return;
+        }
+
+        // Coordinates first: .waypoint <x> <y> <z> [name]
+        if (isNumber(parts[1])) {
+            if (parts.length < 4) {
+                reply("Usage: .waypoint <x> <y> <z> [name]");
+                return;
+            }
+            try {
+                int x = Integer.parseInt(parts[1]);
+                int y = Integer.parseInt(parts[2]);
+                int z = Integer.parseInt(parts[3]);
+                String name = parts.length >= 5 ? parts[4] : "Waypoint " + (module.entries().size() + 1);
+                saveWaypoint(module, name, x, y, z);
+            } catch (NumberFormatException exception) {
+                reply("Coordinates must be whole numbers");
+            }
+            return;
+        }
+
+        // Name first: .waypoint <name> <x> <y> <z>
+        if (parts.length >= 5 && isNumber(parts[2]) && isNumber(parts[3]) && isNumber(parts[4])) {
+            try {
+                saveWaypoint(module, parts[1], Integer.parseInt(parts[2]),
+                        Integer.parseInt(parts[3]), Integer.parseInt(parts[4]));
+            } catch (NumberFormatException exception) {
+                reply("Coordinates must be whole numbers");
+            }
+            return;
+        }
+
+        // Name only: walk to it.
+        Waypoint.Entry entry = module.get(parts[1]);
+        if (entry == null) {
+            reply("No waypoint named " + parts[1]);
+            return;
+        }
+        Baritone baritone = AuraLB.get().getModuleManager().get(Baritone.class);
+        if (baritone == null) {
+            reply("Baritone module missing");
+            return;
+        }
+        baritone.setGoal(new BlockPos(entry.x, entry.y, entry.z));
+        reply("Walking to " + entry.name);
+    }
+
+    private static void saveWaypoint(Waypoint module, String name, int x, int y, int z) {
+        module.set(name, x, y, z);
+        if (!module.isEnabled()) {
+            module.setEnabled(true);
+        }
+        reply("Waypoint " + name + " at " + x + " " + y + " " + z);
+    }
+
+    private static boolean isNumber(String text) {
+        try {
+            Integer.parseInt(text);
+            return true;
+        } catch (NumberFormatException exception) {
+            return false;
+        }
     }
 
     private static void go(String[] parts) {

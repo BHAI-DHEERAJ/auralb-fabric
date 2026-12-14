@@ -152,6 +152,33 @@ public final class WorldRender {
                     color, throughWalls);
         }
 
+        /**
+         * Tracer look: a soft wide glow, a bright core and a pulse that runs from start to end.
+         * The pulse position comes from the wall clock, so every tracer moves together.
+         */
+        public void tracer(Vec3 from, Vec3 to, int color, float width, boolean throughWalls) {
+            if ((color >>> 24) == 0) {
+                return;
+            }
+            Vec3 delta = to.subtract(from);
+            if (delta.lengthSqr() < 1.0E-5) {
+                return;
+            }
+            int core = ColorUtil.lerp(color, 0xFFFFFFFF, 0.3f);
+            line(from, to, ColorUtil.withAlpha(color, 34), width * 3.6f, throughWalls);
+            line(from, to, ColorUtil.withAlpha(core, 90), width * 1.9f, throughWalls);
+            line(from, to, core, width, throughWalls);
+
+            double phase = (System.currentTimeMillis() % 1600L) / 1600.0;
+            double head = 0.06 + phase * 0.88;
+            double tail = Math.max(0.0, head - 0.14);
+            Vec3 tailPoint = from.add(delta.scale(tail));
+            Vec3 headPoint = from.add(delta.scale(head));
+            int spark = ColorUtil.withAlpha(0xFFFFFFFF, 210);
+            line(tailPoint, headPoint, ColorUtil.withAlpha(color, 70), width * 2.6f, throughWalls);
+            line(tailPoint, headPoint, spark, width * 1.3f, throughWalls);
+        }
+
         public void cross(Vec3 point, float size, int color, boolean throughWalls) {
             double s = size;
             line(point.add(-s, 0, 0), point.add(s, 0, 0), color, 1.5f, throughWalls);

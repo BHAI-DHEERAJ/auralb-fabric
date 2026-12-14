@@ -25,6 +25,7 @@ import com.auralb.client.module.modules.StorageESP;
 import com.auralb.client.module.modules.SugarcaneFarm;
 import com.auralb.client.module.modules.Tracer;
 import com.auralb.client.module.modules.TriggerBot;
+import com.auralb.client.module.modules.Waypoint;
 import com.auralb.client.util.HudText;
 import com.auralb.client.util.WorldRender;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -72,6 +73,7 @@ public final class ModuleManager {
         register(new StorageESP());
         register(new BlockESP());
         register(new Tracer());
+        register(new Waypoint());
         register(new LogGrinder());
         register(new SugarcaneFarm());
         register(new Hud());

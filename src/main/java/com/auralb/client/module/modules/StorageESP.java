@@ -176,7 +176,7 @@ public class StorageESP extends Module {
             Vec3 start = frame.camera().add(Vec3.directionFromRotation(mc().player.getXRot(),
                     mc().player.getYRot()).scale(tracerOffset.get()));
             for (Entry entry : entries) {
-                frame.line(start, Vec3.atCenterOf(entry.pos()), color(entry.kind()),
+                frame.tracer(start, Vec3.atCenterOf(entry.pos()), color(entry.kind()),
                         tracerWidth.getFloat(), tracerWalls.get());
             }
         }

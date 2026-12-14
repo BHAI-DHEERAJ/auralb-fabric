@@ -60,7 +60,7 @@ public class Tracer extends Module {
 
             Vec3 end = endAt.is("Eyes") ? living.getEyePosition() : entity.getBoundingBox().getCenter();
             int color = entity instanceof Player ? playerColor.getArgb() : mobColor.getArgb();
-            frame.line(start, end, color, width.getFloat(), false);
+            frame.tracer(start, end, color, width.getFloat(), false);
         }
     }
 }

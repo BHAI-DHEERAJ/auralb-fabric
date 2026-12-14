@@ -88,7 +88,7 @@ public class ItemESP extends Module {
                 frame.fill(bounds, fillArgb, walls);
             }
             if (tracer.get()) {
-                frame.line(tracerStart(frame, tracerOffset.get()), entity.position(),
+                frame.tracer(tracerStart(frame, tracerOffset.get()), entity.position(),
                         accent, tracerWidth.getFloat(), walls);
             }
             if (names.get()) {
