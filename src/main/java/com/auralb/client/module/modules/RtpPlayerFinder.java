@@ -30,6 +30,8 @@ public class RtpPlayerFinder extends Module {
     private final NumberSetting wait = add(new NumberSetting("Wait After Landing", 5.0, 1.0, 60.0, 1.0, "s"));
     private final NumberSetting timeout = add(new NumberSetting("RTP Timeout", 10.0, 2.0, 60.0, 1.0, "s"));
     private final BoolSetting kick = add(new BoolSetting("Kick On Found", true));
+    private final BoolSetting walk = add(new BoolSetting("Walk After Landing", true));
+    private final NumberSetting walkTicks = add(new NumberSetting("Walk Ticks", 5.0, 1.0, 40.0, 1.0, "ticks"));
 
     private Vec3 rtpStart;
     private boolean rtpSent;
@@ -49,7 +51,17 @@ public class RtpPlayerFinder extends Module {
 
     @Override
     public void onDisable() {
+        releaseWalk();
         reset();
+    }
+
+    private void releaseWalk() {
+        try {
+            if (mc().options != null) {
+                mc().options.keyUp.setDown(false);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void reset() {
@@ -104,7 +116,18 @@ public class RtpPlayerFinder extends Module {
             return;
         }
 
+        if (walk.get()) {
+            int w = (int) Math.max(1, walkTicks.get());
+            if (stateTicks == 1) {
+                try { mc().options.keyUp.setDown(true); } catch (Throwable ignored) { }
+            }
+            if (stateTicks == w) {
+                try { mc().options.keyUp.setDown(false); } catch (Throwable ignored) { }
+            }
+        }
+
         if (stateTicks > wait.get() * 20) {
+            try { mc().options.keyUp.setDown(false); } catch (Throwable ignored) { }
             rtpSent = false;
             landed = false;
             stateTicks = 0;
@@ -144,6 +167,7 @@ public class RtpPlayerFinder extends Module {
     }
 
     private void onFound(String names) {
+        releaseWalk();
         CommandManager.reply("Found player: " + names);
         setEnabled(false);
         if (kick.get() && mc().getConnection() != null) {
