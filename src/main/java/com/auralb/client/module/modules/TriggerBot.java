@@ -23,11 +23,9 @@ public class TriggerBot extends Module {
     private final NumberSetting jitter = add(new NumberSetting("Jitter", 15.0, 0.0, 100.0, 1.0, "%"));
     private final BoolSetting players = add(new BoolSetting("Players", true));
     private final BoolSetting mobs = add(new BoolSetting("Mobs", true));
-    private final BoolSetting hostileOnly = add(new BoolSetting("Hostile Only", false));
-    private final BoolSetting passives = add(new BoolSetting("Animals", false));
+
     private final BoolSetting weaponOnly = add(new BoolSetting("Weapon Only", false));
     private final BoolSetting swing = add(new BoolSetting("Swing", true));
-    private final BoolSetting ignoreInvisible = add(new BoolSetting("Ignore Invisible", true));
 
     private long nextHit;
 
@@ -135,27 +133,12 @@ public class TriggerBot extends Module {
         if (living.isDeadOrDying() || living.getHealth() <= 0) {
             return false;
         }
-        if (ignoreInvisible.get() && living.isInvisible()) {
-            return false;
-        }
         if (entity instanceof Player) {
             if (!players.get()) {
                 return false;
             }
-            if (mc().player.isAlliedTo(entity)) {
-                return false;
-            }
-        } else if (entity instanceof net.minecraft.world.entity.Mob mob) {
+        } else if (entity instanceof net.minecraft.world.entity.Mob) {
             if (!mobs.get()) {
-                return false;
-            }
-            if (hostileOnly.get() && !(mob instanceof net.minecraft.world.entity.monster.Enemy)) {
-                return false;
-            }
-            if (!passives.get() && mob instanceof net.minecraft.world.entity.animal.Animal) {
-                return false;
-            }
-            if (mob instanceof net.minecraft.world.entity.npc.Npc) {
                 return false;
             }
         } else {
