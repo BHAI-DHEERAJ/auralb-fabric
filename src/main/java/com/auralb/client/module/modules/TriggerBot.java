@@ -13,7 +13,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -28,15 +27,12 @@ public class TriggerBot extends Module {
     private final BoolSetting passives = add(new BoolSetting("Animals", false));
     private final BoolSetting weaponOnly = add(new BoolSetting("Weapon Only", false));
     private final BoolSetting swing = add(new BoolSetting("Swing", true));
-    private final BoolSetting rotate = add(new BoolSetting("Rotate", false));
     private final BoolSetting ignoreInvisible = add(new BoolSetting("Ignore Invisible", true));
-    private final BoolSetting onlyReady = add(new BoolSetting("Only Ready", true));
-    private final ModeSetting priority = add(new ModeSetting("Priority", "Crosshair", "Crosshair", "Health", "Distance"));
 
     private long nextHit;
 
     public TriggerBot() {
-        super("TriggerBot", "Attacks whatever the crosshair is on, with humanised timing.", Category.COMBAT);
+        super("TriggerBot", "Attacks whatever the crosshair is on.", Category.COMBAT);
     }
 
     @Override
@@ -52,15 +48,15 @@ public class TriggerBot extends Module {
         if (mc().gui.screen() != null || mc().player.isDeadOrDying()) {
             return;
         }
-        // The crosshair belongs to the freecam, not the body.
         if (Freecam.isActive()) {
             return;
         }
-        // 1.9+ combat: never swing before the cooldown bar is full.
-        if (onlyReady.get() && mc().player.getAttackStrengthScale(0.5f) < 0.92f) {
+        if (weaponOnly.get() && !isWeapon()) {
             return;
         }
-        if (weaponOnly.get() && !isWeapon()) {
+
+        // Cooldown: only attack when the attack bar is full.
+        if (mc().player.getAttackStrengthScale(1.0f) < 0.95f) {
             return;
         }
 
@@ -74,11 +70,6 @@ public class TriggerBot extends Module {
             return;
         }
 
-        if (rotate.get()) {
-            com.auralb.client.util.RotationUtil.rotateTowards(
-                    com.auralb.client.util.RotationUtil.anglesTo(target.getBoundingBox().getCenter()), 28f);
-        }
-
         mc().gameMode.attack(mc().player, target);
         if (swing.get()) {
             mc().player.swing(InteractionHand.MAIN_HAND,
@@ -87,12 +78,8 @@ public class TriggerBot extends Module {
 
         double base = 1000.0 / Math.max(0.1, cps.get());
         double variance = base * (jitter.get() / 100.0);
-        long delay;
-        if (variance <= 0.0) {
-            delay = (long) base;
-        } else {
-            delay = (long) (base + ThreadLocalRandom.current().nextDouble(-variance, variance));
-        }
+        long delay = (long) (variance <= 0.0 ? base
+                : base + ThreadLocalRandom.current().nextDouble(-variance, variance));
         if (delay < 1) {
             delay = 1;
         }
@@ -110,54 +97,35 @@ public class TriggerBot extends Module {
     }
 
     private Entity resolveTarget() {
-        // Reach is decided by the server: never aim beyond the vanilla entity interaction range,
-        // otherwise the attack packet is ignored and the trigger appears to "sometimes" work.
-        double maxRange = Math.min(range.get(), mc().player.entityInteractionRange() + 0.05);
+        double maxRange = Math.min(range.get(), mc().player.entityInteractionRange());
 
-        if (priority.is("Crosshair")) {
-            HitResult hit = mc().hitResult;
-            if (hit instanceof EntityHitResult entityHit && valid(entityHit.getEntity(), maxRange)) {
-                return entityHit.getEntity();
-            }
-            return raycastEntity(maxRange);
-        }
-
-        Entity best = null;
-        double bestValue = Double.MAX_VALUE;
-        for (Entity entity : com.auralb.client.util.Entities.all()) {
-            if (!valid(entity, maxRange)) {
-                continue;
-            }
-            double value = priority.is("Health") && entity instanceof LivingEntity living
-                    ? living.getHealth()
-                    : mc().player.distanceTo(entity);
-            if (value < bestValue) {
-                bestValue = value;
-                best = entity;
+        // First: whatever the crosshair is actually on.
+        HitResult hit = mc().hitResult;
+        if (hit instanceof EntityHitResult entityHit) {
+            Entity e = entityHit.getEntity();
+            if (valid(e, maxRange)) {
+                return e;
             }
         }
-        return best;
-    }
 
-    /** Fallback raycast using the vanilla entity pick so the trigger still fires when the
-     *  crosshair pick is stale. */
-    private Entity raycastEntity(double reach) {
-        Vec3 eye = mc().player.getEyePosition();
-        Vec3 look = Vec3.directionFromRotation(mc().player.getXRot(), mc().player.getYRot());
-        Vec3 end = eye.add(look.scale(reach));
+        // Fallback: nearest valid entity along the look vector.
+        net.minecraft.world.phys.Vec3 eye = mc().player.getEyePosition();
+        net.minecraft.world.phys.Vec3 look = net.minecraft.world.phys.Vec3.directionFromRotation(
+                mc().player.getXRot(), mc().player.getYRot());
+        net.minecraft.world.phys.Vec3 end = eye.add(look.scale(maxRange));
         net.minecraft.world.level.ClipContext clip = new net.minecraft.world.level.ClipContext(
                 eye, end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE, mc().player);
         net.minecraft.world.phys.BlockHitResult blockHit = mc().level.clip(clip);
-        if (blockHit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+        if (blockHit.getType() != HitResult.Type.MISS) {
             end = blockHit.getLocation();
         }
         net.minecraft.world.phys.AABB box = mc().player.getBoundingBox()
-                .expandTowards(look.scale(reach)).inflate(1.0);
-        net.minecraft.world.phys.EntityHitResult hit = net.minecraft.world.entity.projectile.ProjectileUtil
-                .getEntityHitResult(mc().player, eye, end, box,
-                        e -> valid(e, reach), eye.distanceToSqr(end));
-        return hit == null ? null : hit.getEntity();
+                .expandTowards(look.scale(maxRange)).inflate(1.0);
+        net.minecraft.world.phys.EntityHitResult er = net.minecraft.world.entity.projectile.ProjectileUtil
+                .getEntityHitResult(mc().player, eye, end, box, e -> valid(e, maxRange),
+                        eye.distanceToSqr(end));
+        return er == null ? null : er.getEntity();
     }
 
     private boolean valid(Entity entity, double maxRange) {
@@ -191,7 +159,6 @@ public class TriggerBot extends Module {
                 return false;
             }
         } else {
-            // Armour stands, boats, projectiles: nothing to hit.
             return false;
         }
         return mc().player.distanceTo(entity) <= maxRange;
