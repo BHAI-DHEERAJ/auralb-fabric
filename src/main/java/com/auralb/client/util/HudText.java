@@ -17,7 +17,8 @@ import java.util.List;
  */
 public final class HudText {
 
-    private record Label(Vec3 position, Component text, int color, float scale, boolean background) {
+    private record Label(Vec3 position, Component text, Component sub, int color, float scale,
+                         boolean background, boolean panel) {
     }
 
     private static final List<Label> LABELS = new ArrayList<>();
@@ -40,14 +41,32 @@ public final class HudText {
     }
 
     public static void add(Vec3 position, Component text, int color, float scale, boolean background) {
-        if (text == null || !valid) {
-            return;
-        }
-        LABELS.add(new Label(position, text, color, scale, background));
+        add(position, text, null, color, scale, background, false);
     }
 
     public static void add(Vec3 position, String text, int color, float scale, boolean background) {
-        add(position, Component.literal(text), color, scale, background);
+        add(position, Component.literal(text), null, color, scale, background, false);
+    }
+
+    /**
+     * Rounded panel with a title line and an optional second line, used by Waypoint and Nametags.
+     * The panel is drawn above the point, so the point itself stays visible.
+     */
+    public static void addPanel(Vec3 position, Component title, Component sub, int color, float scale) {
+        add(position, title, sub, color, scale, true, true);
+    }
+
+    public static void addPanel(Vec3 position, String title, String sub, int color, float scale) {
+        add(position, Component.literal(title), sub == null ? null : Component.literal(sub), color,
+                scale, true, true);
+    }
+
+    private static void add(Vec3 position, Component text, Component sub, int color, float scale,
+                            boolean background, boolean panel) {
+        if (text == null || !valid) {
+            return;
+        }
+        LABELS.add(new Label(position, text, sub, color, scale, background, panel));
     }
 
     /** Rounded fill for label panels; rows are inset so the corners read as curved. */
@@ -109,6 +128,12 @@ public final class HudText {
             graphics.pose().pushMatrix();
             graphics.pose().translate(screenX, screenY);
             graphics.pose().scale(scale, scale);
+            if (label.panel) {
+                drawPanel(graphics, mc, label);
+                graphics.pose().popMatrix();
+                continue;
+            }
+
             if (label.background) {
                 int x0 = -width / 2 - 4;
                 int y0 = -3;
@@ -119,6 +144,30 @@ public final class HudText {
             }
             graphics.text(mc.font, label.text, -width / 2, 0, label.color, true);
             graphics.pose().popMatrix();
+        }
+    }
+
+    /**
+     * Curved rectangle panel: a thin accent border, a dark rounded body, a title line and an
+     * optional second line. The anchor point is the bottom middle, so the panel sits above it.
+     */
+    private static void drawPanel(GuiGraphicsExtractor graphics, Minecraft mc, Label label) {
+        int accent = 0xFF000000 | (label.color & 0x00FFFFFF);
+        int titleWidth = mc.font.width(label.text);
+        int subWidth = label.sub == null ? 0 : mc.font.width(label.sub);
+        int width = Math.max(titleWidth, subWidth) + 10;
+        int height = label.sub == null ? 14 : 23;
+        int x0 = -width / 2;
+        int y0 = -height - 4;
+
+        roundedFill(graphics, x0 - 1, y0 - 1, width + 2, height + 2, 6,
+                ColorUtil.withAlpha(accent, 210));
+        roundedFill(graphics, x0, y0, width, height, 5, 0xE60C1018);
+        roundedFill(graphics, x0 + 3, y0, width - 6, 1, 0, ColorUtil.withAlpha(accent, 140));
+
+        graphics.text(mc.font, label.text, -titleWidth / 2, y0 + 3, 0xFFF2F5FA, true);
+        if (label.sub != null) {
+            graphics.text(mc.font, label.sub, -subWidth / 2, y0 + 12, 0xFFA9B4C8, true);
         }
     }
 }

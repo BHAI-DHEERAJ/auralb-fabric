@@ -11,6 +11,7 @@ import com.auralb.client.util.WorldRender;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -56,32 +57,43 @@ public class Nametags extends Module {
                 continue;
             }
 
-            MutableComponent label = Component.literal(living.getName().getString())
-                    .withStyle(Style.EMPTY.withColor(0xFFF2F5FA));
-
+            String title = living.getName().getString();
+            StringBuilder info = new StringBuilder();
+            float ratio = Math.max(0f, Math.min(1f,
+                    living.getHealth() / Math.max(1f, living.getMaxHealth())));
             if (health.get()) {
-                float ratio = Math.max(0f, Math.min(1f,
-                        living.getHealth() / Math.max(1f, living.getMaxHealth())));
-                int healthColor = ColorUtil.argb(255,
-                        255 - (int) (ratio * 170f),
-                        (int) (60 + ratio * 175f),
-                        90);
-                label.append(Component.literal(" " + Math.round(living.getHealth()))
-                        .withStyle(Style.EMPTY.withColor(healthColor & 0xFFFFFF)));
+                info.append("hp ").append(Math.round(living.getHealth())).append('/')
+                        .append(Math.round(living.getMaxHealth()));
             }
-
             if (distance.get()) {
-                label.append(Component.literal(String.format(Locale.ROOT, " %.0fm", dist))
-                        .withStyle(Style.EMPTY.withColor(0x9AA5BA)));
+                if (info.length() > 0) {
+                    info.append("  ");
+                }
+                info.append(String.format(Locale.ROOT, "%.0fm", dist));
             }
+            int accent = ColorUtil.argb(255,
+                    255 - (int) (ratio * 170f),
+                    (int) (60 + ratio * 175f),
+                    90);
 
             float height = entity.getBbHeight() + 0.42f;
             if (entity.isCrouching()) {
                 height -= 0.22f;
             }
+            Vec3 anchor = entity.position().add(0, height, 0);
 
-            frame.label(entity.position().add(0, height, 0), label,
-                    0xFFFFFFFF, scale.getFloat(), background.get());
+            if (background.get()) {
+                frame.panelLabel(anchor, title, info.length() == 0 ? null : info.toString(),
+                        accent, scale.getFloat());
+            } else {
+                MutableComponent flat = Component.literal(title)
+                        .withStyle(Style.EMPTY.withColor(0xFFF2F5FA));
+                if (info.length() > 0) {
+                    flat.append(Component.literal(" " + info)
+                            .withStyle(Style.EMPTY.withColor(0x9AA5BA)));
+                }
+                frame.label(anchor, flat, 0xFFFFFFFF, scale.getFloat(), false);
+            }
         }
     }
 

@@ -93,6 +93,7 @@ public final class CommandManager {
                 "§f.unbind <module> §8- §7remove a module bind",
                 "§f.toggle <module> §8- §7switch a module on or off",
                 "§f.go <x> <y> <z> §8- §7walk and mine to that block",
+                "§f.waypoint §8- §7save a waypoint at your position",
                 "§f.waypoint <x> <y> <z> [name] §8- §7save a waypoint",
                 "§f.waypoint <name> §8- §7walk to a saved waypoint",
                 "§f.waypoint list §8/ §f.waypoint remove <name> §8/ §f.waypoint clear",
@@ -147,10 +148,14 @@ public final class CommandManager {
         }
         Minecraft mc = Minecraft.getInstance();
         if (parts.length < 2) {
-            reply("Usage: .waypoint <x> <y> <z> [name] or .waypoint <name>");
+            saveHere(module, null);
             return;
         }
         String action = parts[1].toLowerCase(Locale.ROOT);
+        if (action.equals("here") || action.equals("add") || action.equals("set")) {
+            saveHere(module, parts.length >= 3 ? parts[2] : null);
+            return;
+        }
         if (action.equals("list")) {
             if (module.entries().isEmpty()) {
                 reply("No waypoints yet");
@@ -226,6 +231,18 @@ public final class CommandManager {
         }
         baritone.setGoal(new BlockPos(entry.x, entry.y, entry.z));
         reply("Walking to " + entry.name);
+    }
+
+    private static void saveHere(Waypoint module, String name) {
+        Waypoint.Entry entry = module.setHere(name);
+        if (entry == null) {
+            reply("Join a world first");
+            return;
+        }
+        if (!module.isEnabled()) {
+            module.setEnabled(true);
+        }
+        reply("Waypoint " + entry.name + " at " + entry.x + " " + entry.y + " " + entry.z);
     }
 
     private static void saveWaypoint(Waypoint module, String name, int x, int y, int z) {

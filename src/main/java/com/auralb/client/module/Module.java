@@ -116,6 +116,11 @@ public abstract class Module {
     public void onWorldRender(WorldRender.Frame frame) {
     }
 
+    /** True when the module draws even while it is switched off (e.g. Waypoint markers). */
+    public boolean rendersAlways() {
+        return false;
+    }
+
     /** HUD pass, useful for modules that draw on the 2D layer. */
     public void onHudRender(GuiGraphicsExtractor graphics, float tickDelta) {
     }

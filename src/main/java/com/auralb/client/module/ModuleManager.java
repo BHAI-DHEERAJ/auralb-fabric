@@ -160,7 +160,7 @@ public final class ModuleManager {
     public void onWorldRender(LevelRenderContext context) {
         WorldRender.Frame frame = WorldRender.begin(context);
         for (Module module : modules) {
-            if (!module.isEnabled()) {
+            if (!module.isEnabled() && !module.rendersAlways()) {
                 continue;
             }
             try {

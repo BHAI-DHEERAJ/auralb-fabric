@@ -195,6 +195,11 @@ public final class WorldRender {
             HudText.add(position, text, color, scale, background);
         }
 
+        /** Curved rectangle panel with a title line and an optional second line. */
+        public void panelLabel(Vec3 position, String title, String sub, int color, float scale) {
+            HudText.addPanel(position, title, sub, color, scale);
+        }
+
         private void edge(double x1, double y1, double z1, double x2, double y2, double z2,
                           double t, int color, boolean throughWalls) {
             AABB thin = new AABB(

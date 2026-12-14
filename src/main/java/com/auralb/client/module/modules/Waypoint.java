@@ -44,10 +44,11 @@ public class Waypoint extends Module {
         }
     }
 
-    private static final int MAX_WAYPOINTS = 64;
+    private static final int MAX_WAYPOINTS = 256;
 
     private final List<Entry> entries = new ArrayList<>();
 
+    private final BoolSetting alwaysDraw = add(new BoolSetting("Always Draw", true));
     private final ColorSetting color = add(new ColorSetting("Color", 0xFF5CE1E6));
     private final BoolSetting fill = add(new BoolSetting("Fill", true));
     private final BoolSetting outline = add(new BoolSetting("Outline", true));
@@ -102,6 +103,23 @@ public class Waypoint extends Module {
         entries.clear();
     }
 
+    /** Waypoints stay on screen even when the module is switched off. */
+    @Override
+    public boolean rendersAlways() {
+        return alwaysDraw.get() && !entries.isEmpty();
+    }
+
+    /** Saves a waypoint at the player's own position. */
+    public Entry setHere(String name) {
+        if (mc().player == null) {
+            return null;
+        }
+        String label = name == null || name.isBlank()
+                ? "Waypoint " + (entries.size() + 1)
+                : name;
+        return set(label, mc().player.getBlockX(), mc().player.getBlockY(), mc().player.getBlockZ());
+    }
+
     @Override
     public void onWorldRender(WorldRender.Frame frame) {
         if (mc().level == null || mc().player == null || entries.isEmpty()) {
@@ -112,7 +130,7 @@ public class Waypoint extends Module {
         float tint = width.getFloat();
 
         for (Entry entry : entries) {
-            if (!dimension.equals(entry.dimension)) {
+            if (!entry.dimension.isEmpty() && !dimension.equals(entry.dimension)) {
                 continue;
             }
             Vec3 middle = new Vec3(entry.x + 0.5, entry.y + 0.5, entry.z + 0.5);
@@ -143,10 +161,13 @@ public class Waypoint extends Module {
                         throughWalls.get());
             }
             if (label.get()) {
-                String text = showDistance.get()
-                        ? String.format(Locale.ROOT, "%s §7%d m", entry.name, (int) Math.round(distance))
-                        : entry.name;
-                frame.label(new Vec3(entry.x + 0.5, entry.y + 1.6, entry.z + 0.5), text, stroke, 1.0f, true);
+                double top = beam.get() ? entry.y + 1.0 + beamHeight.get() : entry.y + 1.0;
+                String sub = showDistance.get()
+                        ? String.format(Locale.ROOT, "%d m  %d %d %d", (int) Math.round(distance),
+                        entry.x, entry.y, entry.z)
+                        : String.format(Locale.ROOT, "%d %d %d", entry.x, entry.y, entry.z);
+                frame.panelLabel(new Vec3(entry.x + 0.5, top + 0.4, entry.z + 0.5),
+                        entry.name, sub, rgb, 1.0f);
             }
         }
     }
