@@ -34,6 +34,20 @@ public final class ToolUtil {
         }
     }
 
+    /** Selects a hotbar slot and tells the server about it. */
+    public static void selectSlot(Minecraft mc, int slot) {
+        if (mc.player == null || slot < 0 || slot > 8) {
+            return;
+        }
+        if (mc.player.getInventory().getSelectedSlot() == slot) {
+            return;
+        }
+        mc.player.getInventory().setSelectedSlot(slot);
+        if (mc.getConnection() != null) {
+            mc.getConnection().send(new ServerboundSetCarriedItemPacket(slot));
+        }
+    }
+
     /** Face of the block that points at the eye, used for mining packets. */
     public static Direction faceToward(net.minecraft.world.phys.Vec3 eye,
                                        net.minecraft.world.phys.Vec3 center) {
