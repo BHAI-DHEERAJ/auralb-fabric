@@ -23,6 +23,7 @@ import com.auralb.client.module.modules.ItemESP;
 import com.auralb.client.module.modules.Hud;
 import com.auralb.client.module.modules.LogGrinder;
 import com.auralb.client.module.modules.Nametags;
+import com.auralb.client.module.modules.NoBobbing;
 import com.auralb.client.module.modules.RtpPlayerFinder;
 import com.auralb.client.module.modules.StorageESP;
 import com.auralb.client.module.modules.SugarcaneFarm;
@@ -77,6 +78,7 @@ public final class ModuleManager {
         register(new Freecam());
         register(new EntityFly());
         register(new Nametags());
+        register(new NoBobbing());
         register(new StorageESP());
         register(new BlockESP());
         register(new Tracer());
