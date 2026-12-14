@@ -16,7 +16,8 @@ import net.minecraft.world.phys.Vec3;
  * <p>Same model as the classic legit freecam: the mouse turns the <em>player</em>, so looking
  * around is exactly vanilla — same sensitivity, same smoothing, no custom look math. The camera
  * then sits at a point away from the body, and WASD moves that point relative to the player yaw.
- * The body is pinned, so the player does not walk while the camera flies.
+ * The body is pinned on the ground, so the player does not walk while the camera flies. In the
+ * air the body keeps normal physics, so a jump still comes back down.
  */
 public class Freecam extends Module {
 
@@ -78,9 +79,10 @@ public class Freecam extends Module {
     }
 
     /**
-     * Pins the body in place, sets its rotation to the camera rotation, and makes the server
-     * agree. Called at the end of {@code LocalPlayer#tick} and at the head of {@code sendPosition}.
-     * A jump larger than eight blocks in one tick is a server teleport, so the anchor follows it.
+     * Holds the body where it stands while it is on the ground, and lets normal motion run while
+     * it is in the air. Called at the end of {@code LocalPlayer#tick} and at the head of
+     * {@code sendPosition}. A jump larger than eight blocks in one tick is a server teleport, so
+     * the anchor follows it.
      */
     public void anchorPlayer(LocalPlayer player) {
         if (anchor == null) {
@@ -92,10 +94,18 @@ public class Freecam extends Module {
             return;
         }
         if (freezePlayer.get()) {
-            player.setPos(anchor);
-            player.setOldPosAndRot();
-            player.setDeltaMovement(Vec3.ZERO);
-            player.resetFallDistance();
+            if (player.onGround()) {
+                player.setPos(anchor);
+                player.setOldPosAndRot();
+                player.setDeltaMovement(Vec3.ZERO);
+                player.resetFallDistance();
+                anchor = player.position();
+            } else {
+                // In the air the body keeps its normal motion: gravity and the jump run to the end,
+                // so enabling freecam mid-jump no longer leaves the body hanging in the air.
+                // The anchor follows it down, so the body is pinned again once it lands.
+                anchor = player.position();
+            }
         }
         player.setSprinting(false);
     }
