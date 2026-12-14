@@ -79,10 +79,11 @@ public class ESP extends Module {
             }
 
             if (names.get()) {
-                String label = String.format(Locale.ROOT, "%s  %.1f",
-                        living.getName().getString(), mc().player.distanceTo(entity));
-                frame.label(entity.position().add(0, entity.getBbHeight() + 0.45, 0),
-                        label, accent, 1.1f, true);
+                String info = String.format(Locale.ROOT, "hp %d/%d  %.0fm",
+                        Math.round(living.getHealth()), Math.round(living.getMaxHealth()),
+                        mc().player.distanceTo(entity));
+                frame.panelLabel(entity.position().add(0, entity.getBbHeight() + 0.45, 0),
+                        living.getName().getString(), info, accent, 1.1f);
             }
         }
     }
