@@ -18,7 +18,7 @@ import java.util.List;
 public final class HudText {
 
     private record Label(Vec3 position, Component text, Component sub, int color, float scale,
-                         boolean background, boolean panel) {
+                         boolean background, boolean panel, boolean clamp) {
     }
 
     private static final List<Label> LABELS = new ArrayList<>();
@@ -41,11 +41,11 @@ public final class HudText {
     }
 
     public static void add(Vec3 position, Component text, int color, float scale, boolean background) {
-        add(position, text, null, color, scale, background, false);
+        add(position, text, null, color, scale, background, false, false);
     }
 
     public static void add(Vec3 position, String text, int color, float scale, boolean background) {
-        add(position, Component.literal(text), null, color, scale, background, false);
+        add(position, Component.literal(text), null, color, scale, background, false, false);
     }
 
     /**
@@ -53,20 +53,32 @@ public final class HudText {
      * The panel is drawn above the point, so the point itself stays visible.
      */
     public static void addPanel(Vec3 position, Component title, Component sub, int color, float scale) {
-        add(position, title, sub, color, scale, true, true);
+        add(position, title, sub, color, scale, true, true, false);
     }
 
     public static void addPanel(Vec3 position, String title, String sub, int color, float scale) {
         add(position, Component.literal(title), sub == null ? null : Component.literal(sub), color,
-                scale, true, true);
+                scale, true, true, false);
+    }
+
+    /** Same panel, but it is pushed to the screen edge when it is off screen (waypoints). */
+    public static void addPanelClamped(Vec3 position, Component title, Component sub, int color,
+                                       float scale) {
+        add(position, title, sub, color, scale, true, true, true);
+    }
+
+    public static void addPanelClamped(Vec3 position, String title, String sub, int color,
+                                       float scale) {
+        add(position, Component.literal(title), sub == null ? null : Component.literal(sub), color,
+                scale, true, true, true);
     }
 
     private static void add(Vec3 position, Component text, Component sub, int color, float scale,
-                            boolean background, boolean panel) {
+                            boolean background, boolean panel, boolean clamp) {
         if (text == null || !valid) {
             return;
         }
-        LABELS.add(new Label(position, text, sub, color, scale, background, panel));
+        LABELS.add(new Label(position, text, sub, color, scale, background, panel, clamp));
     }
 
     /** Rounded fill for label panels; rows are inset so the corners read as curved. */
@@ -110,13 +122,20 @@ public final class HudText {
                     1f);
             COMBINED.transformProject(projected);
             if (projected.w <= 0.0001f) {
-                continue;
+                continue; // behind the camera
             }
 
             float screenX = (projected.x * 0.5f + 0.5f) * guiW;
             float screenY = (1f - (projected.y * 0.5f + 0.5f)) * guiH;
-            if (screenX < -200 || screenY < -200 || screenX > guiW + 200 || screenY > guiH + 200) {
-                continue;
+            boolean offScreen = screenX < -200 || screenY < -200
+                    || screenX > guiW + 200 || screenY > guiH + 200;
+            if (offScreen) {
+                if (!label.clamp) {
+                    continue;
+                }
+                // Waypoints: keep the marker on the screen edge instead of hiding it.
+                screenX = Math.max(70f, Math.min(guiW - 70f, screenX));
+                screenY = Math.max(40f, Math.min(guiH - 40f, screenY));
             }
 
             float scale = label.scale;

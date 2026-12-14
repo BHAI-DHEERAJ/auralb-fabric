@@ -23,7 +23,20 @@ if [[ -z "$jar" ]]; then
   exit 1
 fi
 
+MODS="${MODS:-$HOME/.sklauncher/instances/fabric-26-3/mods}"
+name="$(basename "$jar")"
+
 mkdir -p "$DEST"
-cp "$jar" "$DEST/$(basename "$jar")"
-echo "run $run_id -> $DEST/$(basename "$jar")"
-ls -lh "$DEST/$(basename "$jar")"
+cp "$jar" "$DEST/$name"
+echo "run $run_id -> $DEST/$name"
+
+# Install with a temp file and a rename, never by writing over the live jar.
+# A running game keeps the old file open, so it keeps working until it restarts.
+if [[ "${1:-}" == "--mods" ]]; then
+  mkdir -p "$MODS"
+  cp "$jar" "$MODS/.$name.tmp"
+  mv -f "$MODS/.$name.tmp" "$MODS/$name"
+  echo "installed -> $MODS/$name"
+fi
+
+ls -lh "$DEST/$name"

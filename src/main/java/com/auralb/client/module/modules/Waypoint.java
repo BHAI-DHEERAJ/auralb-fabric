@@ -166,7 +166,7 @@ public class Waypoint extends Module {
                         ? String.format(Locale.ROOT, "%d m  %d %d %d", (int) Math.round(distance),
                         entry.x, entry.y, entry.z)
                         : String.format(Locale.ROOT, "%d %d %d", entry.x, entry.y, entry.z);
-                frame.panelLabel(new Vec3(entry.x + 0.5, top + 0.4, entry.z + 0.5),
+                frame.panelLabelClamped(new Vec3(entry.x + 0.5, top + 0.4, entry.z + 0.5),
                         entry.name, sub, rgb, 1.0f);
             }
         }

@@ -200,6 +200,12 @@ public final class WorldRender {
             HudText.addPanel(position, title, sub, color, scale);
         }
 
+        /** Panel that stays on the screen edge when its point is off screen. */
+        public void panelLabelClamped(Vec3 position, String title, String sub, int color,
+                                      float scale) {
+            HudText.addPanelClamped(position, title, sub, color, scale);
+        }
+
         private void edge(double x1, double y1, double z1, double x2, double y2, double z2,
                           double t, int color, boolean throughWalls) {
             AABB thin = new AABB(
