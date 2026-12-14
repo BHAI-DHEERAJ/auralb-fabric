@@ -54,7 +54,7 @@ public class TriggerBot extends Module {
         }
 
         // Cooldown: only attack when the attack bar is full.
-        if (mc().player.getAttackStrengthScale(1.0f) < 0.95f) {
+        if (mc().player.getAttackStrengthScale(1.0f) < 0.5f) {
             return;
         }
 
