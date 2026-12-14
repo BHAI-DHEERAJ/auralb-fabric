@@ -7,8 +7,11 @@ DEST="${DEST:-$HOME/Downloads}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-run_id="$(gh run list -R "$REPO" --workflow Build --status success --limit 1 \
-  --json databaseId --jq '.[0].databaseId')"
+# Take the newest run that finished green. The --status filter can skip a run that has
+# just finished, so the conclusion is checked here instead.
+run_id="$(gh run list -R "$REPO" --workflow Build --limit 8 \
+  --json databaseId,conclusion \
+  --jq '[.[] | select(.conclusion == "success")][0].databaseId')"
 
 if [[ -z "$run_id" || "$run_id" == "null" ]]; then
   echo "No successful Build run found for $REPO" >&2
