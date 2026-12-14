@@ -70,7 +70,7 @@ public class Waypoint extends Module {
 
     /** Adds a waypoint, or moves the waypoint with the same name. */
     public Entry set(String name, int x, int y, int z) {
-        String dimension = mc().level == null ? "" : mc().level.dimension().location().toString();
+        String dimension = mc().level == null ? "" : mc().level.dimension().identifier().toString();
         Entry entry = new Entry(name, x, y, z, dimension);
         for (int i = 0; i < entries.size(); i++) {
             if (entries.get(i).name.equalsIgnoreCase(name)) {
@@ -107,7 +107,7 @@ public class Waypoint extends Module {
         if (mc().level == null || mc().player == null || entries.isEmpty()) {
             return;
         }
-        String dimension = mc().level.dimension().location().toString();
+        String dimension = mc().level.dimension().identifier().toString();
         Vec3 center = mc().player.position().add(0, 1.62, 0);
         float tint = width.getFloat();
 
