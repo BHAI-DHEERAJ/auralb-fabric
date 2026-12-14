@@ -5,6 +5,7 @@ import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.ModeSetting;
 import com.auralb.client.setting.NumberSetting;
+import com.auralb.client.util.Breaker;
 import com.auralb.client.util.RotationUtil;
 import com.auralb.client.util.WorldRender;
 import net.minecraft.core.BlockPos;
@@ -40,9 +41,7 @@ public class AutoMine extends Module {
     public void onDisable() {
         target = null;
         nextBreak = 0;
-        if (mc().gameMode != null) {
-            mc().gameMode.stopDestroyBlock();
-        }
+        Breaker.clear();
     }
 
     @Override
@@ -80,7 +79,7 @@ public class AutoMine extends Module {
         if (!pos.equals(target)) {
             target = pos;
             nextBreak = 0;
-            mc().gameMode.stopDestroyBlock();
+            Breaker.clear();
         }
 
         if (rotate.get()) {
@@ -98,8 +97,8 @@ public class AutoMine extends Module {
         }
 
         Direction side = blockHit.getDirection();
-        mc().gameMode.continueDestroyBlock(pos, side);
-        if (swing.get()) {
+        Breaker.attack(pos, side);
+        if (swing.get() && !Breaker.usesCrosshair()) {
             mc().player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
         }
     }
@@ -120,9 +119,7 @@ public class AutoMine extends Module {
     private void reset() {
         if (target != null) {
             target = null;
-            if (mc().gameMode != null) {
-                mc().gameMode.stopDestroyBlock();
-            }
+            Breaker.clear();
         }
     }
 

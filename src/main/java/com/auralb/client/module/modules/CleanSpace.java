@@ -1,5 +1,6 @@
 package com.auralb.client.module.modules;
 
+import com.auralb.client.util.Breaker;
 import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
@@ -74,9 +75,7 @@ public class CleanSpace extends Module {
         target = null;
         scanCenter = null;
         nextBreak = 0;
-        if (mc().gameMode != null) {
-            mc().gameMode.stopDestroyBlock();
-        }
+        Breaker.clear();
     }
 
     @Override
@@ -93,7 +92,7 @@ public class CleanSpace extends Module {
 
         target = nextTarget();
         if (target == null) {
-            mc().gameMode.stopDestroyBlock();
+            Breaker.clear();
             return;
         }
 
@@ -113,8 +112,8 @@ public class CleanSpace extends Module {
         if (autoTool.get()) {
             ToolUtil.equipBestTool(mc(), state);
         }
-        mc().gameMode.continueDestroyBlock(target, ToolUtil.faceToward(eye, center));
-        if (swing.get()) {
+        Breaker.attack(target, ToolUtil.faceToward(eye, center));
+        if (swing.get() && !Breaker.usesCrosshair()) {
             mc().player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
         }
     }
@@ -251,9 +250,7 @@ public class CleanSpace extends Module {
         target = null;
         queue.clear();
         scanCenter = null;
-        if (mc().gameMode != null) {
-            mc().gameMode.stopDestroyBlock();
-        }
+        Breaker.clear();
     }
 
     private float[] previewColor(BlockState state) {

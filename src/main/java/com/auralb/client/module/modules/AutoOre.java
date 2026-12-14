@@ -1,5 +1,6 @@
 package com.auralb.client.module.modules;
 
+import com.auralb.client.util.Breaker;
 import com.auralb.client.AuraLB;
 import com.auralb.client.command.CommandManager;
 import com.auralb.client.module.Category;
@@ -69,9 +70,7 @@ public class AutoOre extends Module {
     @Override
     public void onDisable() {
         reset();
-        if (mc().gameMode != null) {
-            mc().gameMode.stopDestroyBlock();
-        }
+        Breaker.clear();
     }
 
     private void reset() {
@@ -94,9 +93,7 @@ public class AutoOre extends Module {
             return;
         }
         if (mc().player.isDeadOrDying() || Freecam.isActive()) {
-            if (mc().gameMode != null) {
-                mc().gameMode.stopDestroyBlock();
-            }
+            Breaker.clear();
             return;
         }
         stateTicks++;
@@ -245,8 +242,7 @@ public class AutoOre extends Module {
         if (autoTool.get()) {
             ToolUtil.equipBestTool(mc(), blockState);
         }
-        mc().gameMode.continueDestroyBlock(target, ToolUtil.faceToward(eye, center));
-        mc().player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+        Breaker.attack(target, ToolUtil.faceToward(eye, center));
     }
 
     // ---------------------------------------------------------------- pickup

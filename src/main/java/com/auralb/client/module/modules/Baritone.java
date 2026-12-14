@@ -1,5 +1,6 @@
 package com.auralb.client.module.modules;
 
+import com.auralb.client.util.Breaker;
 import com.auralb.client.command.CommandManager;
 import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
@@ -238,17 +239,12 @@ public class Baritone extends Module {
         if (autoTool.get()) {
             ToolUtil.equipBestTool(mc(), state);
         }
-        mc().gameMode.continueDestroyBlock(cell, faceToward(eye(), center));
-        mc().player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+        Breaker.attack(cell, faceToward(eye(), center));
     }
 
     private void stopMining() {
-        if (mineTarget != null) {
-            mineTarget = null;
-            if (mc().gameMode != null) {
-                mc().gameMode.stopDestroyBlock();
-            }
-        }
+        Breaker.clear();
+        mineTarget = null;
     }
 
     private boolean breakable(BlockState state, BlockPos pos) {

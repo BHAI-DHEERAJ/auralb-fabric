@@ -4,6 +4,7 @@ import com.auralb.client.command.CommandManager;
 import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
+import com.auralb.client.setting.ModeSetting;
 import com.auralb.client.setting.NumberSetting;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.world.entity.Entity;
@@ -19,7 +20,9 @@ import net.minecraft.world.phys.Vec3;
  */
 public class EntityFly extends Module {
 
+    private final ModeSetting mode = add(new ModeSetting("Mode", "Bypass", "Bypass", "Normal"));
     private final NumberSetting speed = add(new NumberSetting("Speed", 10.0, 1.0, 60.0, 1.0, "m/s"));
+    private final NumberSetting maxStep = add(new NumberSetting("Max Step", 0.4, 0.1, 1.5, 0.1, "m"));
     private final BoolSetting noGravity = add(new BoolSetting("No Gravity", true));
     private final BoolSetting verticalKeys = add(new BoolSetting("Vertical Keys", true));
     private final BoolSetting sendPacket = add(new BoolSetting("Move Packet", true));
@@ -73,8 +76,18 @@ public class EntityFly extends Module {
 
         // The speed setting is blocks per second; the tick works in blocks per tick.
         double step = speed.get() / 20.0;
+        boolean bypass = mode.is("Bypass");
+        if (bypass) {
+            // Small steps look like normal vehicle motion, so the server accepts each move.
+            step = Math.min(step, maxStep.get());
+        }
         if (forward == 0.0 && strafe == 0.0 && lift == 0.0) {
             vehicle.setDeltaMovement(0.0, noGravity.get() ? 0.0 : vehicle.getDeltaMovement().y, 0.0);
+            if (bypass) {
+                // Keep sending the position, so the server stays in step with the client.
+                vehicle.setOldPosAndRot();
+                sync(vehicle);
+            }
             return;
         }
 
@@ -104,11 +117,15 @@ public class EntityFly extends Module {
         Vec3 velocity = new Vec3(direction.x * step, vertical * step, direction.z * step);
         vehicle.setDeltaMovement(velocity);
         vehicle.setPos(vehicle.getX() + velocity.x, vehicle.getY() + velocity.y, vehicle.getZ() + velocity.z);
-        vehicle.setOldPosAndRot();
+        sync(vehicle);
+    }
 
-        if (sendPacket.get() && mc().getConnection() != null) {
-            mc().getConnection().send(ServerboundMoveVehiclePacket.fromEntity(vehicle));
+    /** Sends the vehicle position to the server. */
+    private void sync(Entity vehicle) {
+        if (!sendPacket.get() || mc().getConnection() == null) {
+            return;
         }
+        mc().getConnection().send(ServerboundMoveVehiclePacket.fromEntity(vehicle));
     }
 
     private void releaseVehicle() {

@@ -1,5 +1,6 @@
 package com.auralb.client.module.modules;
 
+import com.auralb.client.util.Breaker;
 import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
@@ -114,9 +115,7 @@ public class LogGrinder extends Module {
     public void onDisable() {
         reset();
         releaseKeys();
-        if (mc().gameMode != null) {
-            mc().gameMode.stopDestroyBlock();
-        }
+        Breaker.clear();
     }
 
     private void reset() {
@@ -882,12 +881,8 @@ public class LogGrinder extends Module {
         lookAt(center, aimSpeed.getFloat() * 2f);
 
         Direction face = faceFor(pos);
-        if (!destroying) {
-            mc().gameMode.startDestroyBlock(pos, face);
-            destroying = true;
-        } else {
-            mc().gameMode.continueDestroyBlock(pos, face);
-        }
+        destroying = true;
+        Breaker.attack(pos, face);
 
         if (isTargetBlock(pos) || canBreakObstacle(pos)) {
             // Still there: keep swinging next tick.
