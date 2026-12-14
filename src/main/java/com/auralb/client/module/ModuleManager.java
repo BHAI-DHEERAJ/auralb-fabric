@@ -21,6 +21,7 @@ import com.auralb.client.module.modules.Hud;
 import com.auralb.client.module.modules.LogGrinder;
 import com.auralb.client.module.modules.Nametags;
 import com.auralb.client.module.modules.StorageESP;
+import com.auralb.client.module.modules.SugarcaneFarm;
 import com.auralb.client.module.modules.Tracer;
 import com.auralb.client.module.modules.TriggerBot;
 import com.auralb.client.util.HudText;
@@ -70,6 +71,7 @@ public final class ModuleManager {
         register(new BlockESP());
         register(new Tracer());
         register(new LogGrinder());
+        register(new SugarcaneFarm());
         register(new Hud());
         register(new ClickGuiModule());
     }

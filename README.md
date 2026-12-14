@@ -22,6 +22,7 @@ one-line version switch for newer drops — see [Version](#version).
 | **HUD** | Client | Glass watermark, live module list, FPS and ping, scaled and dimmable. |
 | **LogGrinder** | World | Baritone-lite tree farm: walks to the nearest tree, chops the trunk bottom-first, picks the drops up, draws the route. |
 | **CleanSpace** | World | Mines the blocks around you and previews the ones still in the queue. |
+| **SugarcaneFarm** | World | Sends `/rtp`, scans for sugar cane, walks to it, mines it, picks up the drops and repeats. |
 | **ClickGUI** | Client | The glass interface itself. |
 
 ## ClickGUI
