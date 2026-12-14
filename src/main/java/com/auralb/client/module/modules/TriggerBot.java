@@ -81,12 +81,22 @@ public class TriggerBot extends Module {
 
         mc().gameMode.attack(mc().player, target);
         if (swing.get()) {
-            mc().player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+            mc().player.swing(InteractionHand.MAIN_HAND,
+                    mc().player.getMainHandItem().getAttackAnimation(), false);
         }
 
         double base = 1000.0 / Math.max(0.1, cps.get());
         double variance = base * (jitter.get() / 100.0);
-        nextHit = now + (long) (base + ThreadLocalRandom.current().nextDouble(-variance, variance));
+        long delay;
+        if (variance <= 0.0) {
+            delay = (long) base;
+        } else {
+            delay = (long) (base + ThreadLocalRandom.current().nextDouble(-variance, variance));
+        }
+        if (delay < 1) {
+            delay = 1;
+        }
+        nextHit = now + delay;
     }
 
     private boolean isWeapon() {
@@ -129,28 +139,25 @@ public class TriggerBot extends Module {
         return best;
     }
 
-    /** Own raycast so a stale vanilla pick result does not stop the trigger. */
+    /** Fallback raycast using the vanilla entity pick so the trigger still fires when the
+     *  crosshair pick is stale. */
     private Entity raycastEntity(double reach) {
         Vec3 eye = mc().player.getEyePosition();
         Vec3 look = Vec3.directionFromRotation(mc().player.getXRot(), mc().player.getYRot());
         Vec3 end = eye.add(look.scale(reach));
-        Entity best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (Entity entity : com.auralb.client.util.Entities.all()) {
-            if (!valid(entity, reach)) {
-                continue;
-            }
-            java.util.Optional<Vec3> hit = entity.getBoundingBox().inflate(0.12).clip(eye, end);
-            if (hit.isEmpty()) {
-                continue;
-            }
-            double distance = hit.get().distanceToSqr(eye);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                best = entity;
-            }
+        net.minecraft.world.level.ClipContext clip = new net.minecraft.world.level.ClipContext(
+                eye, end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, mc().player);
+        net.minecraft.world.phys.BlockHitResult blockHit = mc().level.clip(clip);
+        if (blockHit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+            end = blockHit.getLocation();
         }
-        return best;
+        net.minecraft.world.phys.AABB box = mc().player.getBoundingBox()
+                .expandTowards(look.scale(reach)).inflate(1.0);
+        net.minecraft.world.phys.EntityHitResult hit = net.minecraft.world.entity.projectile.ProjectileUtil
+                .getEntityHitResult(mc().player, eye, end, box,
+                        e -> valid(e, reach), eye.distanceToSqr(end));
+        return hit == null ? null : hit.getEntity();
     }
 
     private boolean valid(Entity entity, double maxRange) {
