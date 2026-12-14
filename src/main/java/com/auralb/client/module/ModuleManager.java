@@ -12,6 +12,7 @@ import com.auralb.client.module.modules.CobblestoneMiner;
 import com.auralb.client.module.modules.ClickGuiModule;
 import com.auralb.client.module.modules.Critical;
 import com.auralb.client.module.modules.ESP;
+import com.auralb.client.module.modules.EntityFly;
 import com.auralb.client.module.modules.Freecam;
 import com.auralb.client.module.modules.Fov;
 import com.auralb.client.module.modules.Fullbright;
@@ -72,6 +73,7 @@ public final class ModuleManager {
         register(new Fov());
         register(new Zoom());
         register(new Freecam());
+        register(new EntityFly());
         register(new Nametags());
         register(new StorageESP());
         register(new BlockESP());
