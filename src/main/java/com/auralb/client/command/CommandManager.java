@@ -3,6 +3,7 @@ package com.auralb.client.command;
 import com.auralb.client.AuraLB;
 import com.auralb.client.module.Module;
 import com.auralb.client.module.modules.Baritone;
+import com.auralb.client.module.modules.WalkTo;
 import com.auralb.client.module.modules.Waypoint;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
@@ -66,12 +67,17 @@ public final class CommandManager {
                     reply(module.getName() + " " + (module.isEnabled() ? "§aon" : "§coff"));
                 }
             }
-            case "go", "goto", "walk" -> go(parts);
+            case "go", "goto" -> go(parts);
+            case "walkto", "walk", "wt" -> walkTo(parts);
             case "waypoint", "wp", "waypoints" -> waypoint(parts);
             case "stop" -> {
                 Baritone baritone = AuraLB.get().getModuleManager().get(Baritone.class);
                 if (baritone != null) {
                     baritone.stopWalking();
+                }
+                WalkTo walkTo = AuraLB.get().getModuleManager().get(WalkTo.class);
+                if (walkTo != null) {
+                    walkTo.stopWalking();
                 }
                 reply("Stopped walking");
             }
@@ -93,6 +99,7 @@ public final class CommandManager {
                 "§f.unbind <module> §8- §7remove a module bind",
                 "§f.toggle <module> §8- §7switch a module on or off",
                 "§f.go <x> <y> <z> §8- §7walk and mine to that block",
+                "§f.walkto <x> <z> §8- §7walk straight to that point",
                 "§f.waypoint §8- §7save a waypoint at your position",
                 "§f.waypoint <x> <y> <z> [name] §8- §7save a waypoint",
                 "§f.waypoint <name> §8- §7walk to a saved waypoint",
@@ -290,6 +297,31 @@ public final class CommandManager {
             }
             baritone.setGoal(new BlockPos(x, y, z));
             reply("Walking to " + x + " " + y + " " + z);
+        } catch (NumberFormatException exception) {
+            reply("Coordinates must be whole numbers");
+        }
+    }
+
+    /** Plain walker: no path search, no mining. */
+    private static void walkTo(String[] parts) {
+        if (parts.length < 3) {
+            reply("Usage: .walkto <x> <z>");
+            return;
+        }
+        if (Minecraft.getInstance().player == null) {
+            reply("Join a world first");
+            return;
+        }
+        WalkTo walkTo = AuraLB.get().getModuleManager().get(WalkTo.class);
+        if (walkTo == null) {
+            reply("WalkTo module missing");
+            return;
+        }
+        try {
+            int x = Integer.parseInt(parts[1]);
+            int z = Integer.parseInt(parts[2]);
+            walkTo.setTarget(x, z);
+            reply("Walking straight to " + x + " " + z);
         } catch (NumberFormatException exception) {
             reply("Coordinates must be whole numbers");
         }

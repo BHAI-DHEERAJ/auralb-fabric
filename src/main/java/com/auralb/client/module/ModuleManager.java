@@ -28,6 +28,7 @@ import com.auralb.client.module.modules.StorageESP;
 import com.auralb.client.module.modules.SugarcaneFarm;
 import com.auralb.client.module.modules.Tracer;
 import com.auralb.client.module.modules.TriggerBot;
+import com.auralb.client.module.modules.WalkTo;
 import com.auralb.client.module.modules.Waypoint;
 import com.auralb.client.util.HudText;
 import com.auralb.client.util.WorldRender;
@@ -61,6 +62,7 @@ public final class ModuleManager {
         register(new AntiAFK());
         register(new AutoMLG());
         register(new Baritone());
+        register(new WalkTo());
         register(new AutoOre());
         register(new AutoMine());
         register(new AutoTool());
