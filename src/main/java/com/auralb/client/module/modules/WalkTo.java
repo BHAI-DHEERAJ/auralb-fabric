@@ -36,8 +36,8 @@ public class WalkTo extends Module {
 
     /** Used by the .walkto command. */
     public void setTarget(double x, double z) {
-        targetX.setValue(x);
-        targetZ.setValue(z);
+        targetX.set(x);
+        targetZ.set(z);
         stuckTicks = 0;
         jumpCooldown = 0;
         lastPosition = Vec3.ZERO;
@@ -89,7 +89,7 @@ public class WalkTo extends Module {
 
         if (distance <= arrival.get()) {
             MoveOverride.clear();
-            CommandManager.reply("Reached " + (int) targetX.get() + " " + (int) targetZ.get());
+            CommandManager.reply("Reached " + targetX.getInt() + " " + targetZ.getInt());
             setEnabled(false);
             return;
         }
