@@ -102,11 +102,21 @@ public class TpMacro extends Module {
 
         if (tphereNames.isEmpty() || tphereIndex >= tphereNames.size()) {
             tphereNames.clear();
-            for (Player other : mc().level.players()) {
-                if (other == mc().player || !other.isAlive()) continue;
-                String name = other.getGameProfile().name();
-                if (name != null && !name.isEmpty()) {
+            if (mc().getConnection() != null) {
+                for (var info : mc().getConnection().getOnlinePlayers()) {
+                    String name = info.getProfile().name();
+                    if (name == null || name.isEmpty()) continue;
+                    if (mc().player != null && name.equals(mc().player.getName().getString())) continue;
                     tphereNames.add(name);
+                }
+            }
+            if (tphereNames.isEmpty()) {
+                for (Player other : mc().level.players()) {
+                    if (other == mc().player || !other.isAlive()) continue;
+                    String name = other.getGameProfile().name();
+                    if (name != null && !name.isEmpty()) {
+                        tphereNames.add(name);
+                    }
                 }
             }
             tphereIndex = 0;
