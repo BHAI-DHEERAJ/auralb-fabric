@@ -149,12 +149,12 @@ public class ChunkFinder extends Module {
         }
 
         int radius = Math.max(1, Math.min(8, (int) Math.round(range.get()) / 16));
-        int playerChunkX = mc().player.chunkPosition().x;
-        int playerChunkZ = mc().player.chunkPosition().z;
+        int playerChunkX = mc().player.chunkPosition().x();
+        int playerChunkZ = mc().player.chunkPosition().z();
         Set<Long> active = new HashSet<>();
         for (int cx = playerChunkX - radius; cx <= playerChunkX + radius; cx++) {
             for (int cz = playerChunkZ - radius; cz <= playerChunkZ + radius; cz++) {
-                long key = ChunkPos.asLong(cx, cz);
+                long key = ChunkPos.pack(cx, cz);
                 active.add(key);
                 if (!scannedChunks.contains(key) && queuedChunks.add(key)) {
                     scanQueue.add(key);
@@ -190,7 +190,7 @@ public class ChunkFinder extends Module {
         if (showKelp.get()) {
             scanKelp(chunk, found);
         }
-        long key = chunk.getPos().toLong();
+        long key = chunk.getPos().pack();
         chunkFindings.remove(key);
         if (!found.isEmpty()) {
             chunkFindings.put(key, found);
@@ -199,7 +199,7 @@ public class ChunkFinder extends Module {
 
     private void scanAmethyst(LevelChunk chunk, List<Finding> found) {
         LevelChunkSection[] sections = chunk.getSections();
-        int baseY = mc().level.getMinBuildHeight();
+        int baseY = mc().level.getMinY();
         int startX = chunk.getPos().getMinBlockX();
         int startZ = chunk.getPos().getMinBlockZ();
         int amethystBlocks = 0;
@@ -247,8 +247,8 @@ public class ChunkFinder extends Module {
         int chunkX = chunk.getPos().getMinBlockX();
         int chunkZ = chunk.getPos().getMinBlockZ();
         int minHeight = (int) Math.round(minKelpHeight.get());
-        int worldBottom = mc().level.getMinBuildHeight();
-        int worldTop = mc().level.getMaxBuildHeight();
+        int worldBottom = mc().level.getMinY();
+        int worldTop = mc().level.getMinY() + mc().level.getHeight();
         for (int lx = 0; lx < 16; lx++) {
             for (int lz = 0; lz < 16; lz++) {
                 int x = chunkX + lx;
@@ -276,8 +276,8 @@ public class ChunkFinder extends Module {
         int chunkX = chunk.getPos().getMinBlockX();
         int chunkZ = chunk.getPos().getMinBlockZ();
         int minRun = (int) Math.round(minTunnelLen.get());
-        int worldBottom = mc().level.getMinBuildHeight();
-        int worldTop = mc().level.getMaxBuildHeight();
+        int worldBottom = mc().level.getMinY();
+        int worldTop = mc().level.getMinY() + mc().level.getHeight();
         List<int[]> runs = new ArrayList<>();
         for (int lx = 0; lx < 16; lx++) {
             for (int lz = 0; lz < 16; lz++) {
@@ -382,7 +382,7 @@ public class ChunkFinder extends Module {
     }
 
     private Block blockAt(LevelChunk chunk, int x, int y, int z) {
-        int sectionIndex = (y - mc().level.getMinBuildHeight()) >> 4;
+        int sectionIndex = (y - mc().level.getMinY()) >> 4;
         LevelChunkSection[] sections = chunk.getSections();
         if (sectionIndex < 0 || sectionIndex >= sections.length) return Blocks.AIR;
         LevelChunkSection section = sections[sectionIndex];
