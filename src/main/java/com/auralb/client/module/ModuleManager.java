@@ -11,6 +11,7 @@ import com.auralb.client.module.modules.AutoOre;
 import com.auralb.client.module.modules.AutoSneak;
 import com.auralb.client.module.modules.AutoTool;
 import com.auralb.client.module.modules.AutoTunnel;
+import com.auralb.client.module.modules.AutoBuild;
 import com.auralb.client.module.modules.BlockESP;
 import com.auralb.client.module.modules.Chat;
 import com.auralb.client.module.modules.CleanSpace;
@@ -107,6 +108,7 @@ public final class ModuleManager {
         register(new AutoSneak());
         register(new AutoTool());
         register(new AutoTunnel());
+        register(new AutoBuild());
         register(new CleanSpace());
         register(new CobblestoneMiner());
         register(new WalkMiner());
