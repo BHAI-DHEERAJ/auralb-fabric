@@ -14,6 +14,7 @@ import com.auralb.client.setting.NumberSetting;
 import com.auralb.client.setting.Setting;
 import com.auralb.client.util.Anim;
 import com.auralb.client.util.ColorUtil;
+import com.auralb.client.util.KeyNames;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -748,6 +749,13 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        // A row waiting for a binding takes the click as the binding itself, not as UI input.
+        if (bindingModule != null) {
+            bindingModule.setKeybind(vanillaMouseCode(event.button()));
+            bindingModule = null;
+            return true;
+        }
+
         float mx = (float) event.x() / scale;
         float my = (float) event.y() / scale;
         int button = mapButton(event.button());
@@ -941,12 +949,17 @@ public class ClickGuiScreen extends Screen {
     }
 
     private static String keyName(int key) {
-        try {
-            return InputConstants.Type.KEYBOARD.getOrCreate(key).getDisplayName().getString()
-                    .toUpperCase(Locale.ROOT);
-        } catch (Throwable ignored) {
-            return "KEY";
-        }
+        return KeyNames.display(key).toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * SDL mouse button to vanilla's key space.
+     *
+     * <p>SDL counts from 1 with left first; vanilla counts down from -100 with left at exactly
+     * -100, which is the same numbering {@code InputConstants.isKeyDown} expects.</p>
+     */
+    private static int vanillaMouseCode(int sdlButton) {
+        return -100 - Math.max(0, sdlButton - 1);
     }
 
     /** SDL mouse buttons: 1 = left, 3 = right. Zone actions use 0 = left, 1 = right. */

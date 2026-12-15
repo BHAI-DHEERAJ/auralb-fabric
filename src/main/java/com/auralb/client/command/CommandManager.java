@@ -5,7 +5,7 @@ import com.auralb.client.module.Module;
 import com.auralb.client.module.modules.Baritone;
 import com.auralb.client.module.modules.WalkTo;
 import com.auralb.client.module.modules.Waypoint;
-import com.mojang.blaze3d.platform.InputConstants;
+import com.auralb.client.util.KeyNames;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -118,17 +118,22 @@ public final class CommandManager {
             return;
         }
         if (parts.length < 3) {
-            reply("Usage: .bind " + module.getName() + " <key>");
+            reply("Usage: .bind " + module.getName() + " <key>  —  " + KeyNames.hint());
             return;
         }
-        String name = parts[2].toUpperCase(Locale.ROOT);
-        InputConstants.Key key = InputConstants.getKey(name);
-        if (key == InputConstants.UNKNOWN || key.getValue() < 0) {
-            reply("Unknown key " + parts[2]);
+        // "unbind"/"none" clears the binding instead of failing on an unknown key.
+        if (parts[2].equalsIgnoreCase("none") || parts[2].equalsIgnoreCase("unbind")) {
+            module.setKeybind(Module.UNBOUND);
+            reply(module.getName() + " unbound");
             return;
         }
-        module.setKeybind(key.getValue());
-        reply(module.getName() + " bound to " + key.getName());
+        Integer code = KeyNames.resolve(parts[2]);
+        if (code == null) {
+            reply("Unknown key " + parts[2] + " — try " + KeyNames.hint());
+            return;
+        }
+        module.setKeybind(code);
+        reply(module.getName() + " bound to " + KeyNames.display(code));
     }
 
     private static Module module(String[] parts, int index) {

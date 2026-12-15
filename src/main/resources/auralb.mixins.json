@@ -7,8 +7,10 @@
     "CameraMixin",
     "KeyboardInputMixin",
     "MouseMixin",
-    "LocalPlayerMixin",
-    "OptionsMixin",
+    "NameProtectEntityMixin",
+    "NameProtectPlayerInfoMixin",
+    "NameProtectChatMixin",
+    "ChunkActivityMixin",
     "BlockStateXrayMixin",
     "MultiPlayerGameModeMixin"
   ],

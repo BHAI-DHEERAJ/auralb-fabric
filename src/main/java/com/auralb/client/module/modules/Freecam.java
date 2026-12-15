@@ -1,41 +1,57 @@
 package com.auralb.client.module.modules;
 
-import com.auralb.client.AuraLB;
 import com.auralb.client.module.Category;
 import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Detached camera.
+ * Camera freecam: the view leaves the body and flies, the body stays exactly where it is.
  *
- * <p>The mouse turns the player, so looking around is vanilla. WASD moves the camera point relative
- * to the player yaw. The body is pinned, so the player does not walk while the camera flies.
+ * <p>The previous build flew the body and wrote the path into the player so the server received it.
+ * That is a noclip fly, and any server without {@code allow-flight} answers it with
+ * "flying is not enabled on this server" before any anticheat has to be involved. This module never
+ * touches the player position, the player packet, or the player physics — nothing leaves the client,
+ * so there is nothing to flag and nothing for the server to reject.
+ *
+ * <h2>Movement</h2>
+ *
+ * <p>Keys are sampled once per tick into a target point, and the camera is drawn between the
+ * previous and current point across the frame's partial tick. That is the same interpolation vanilla
+ * uses for the player, which is why the flight reads as smooth rather than stepping at 20 Hz. The
+ * look direction is taken straight from the player's rotation, so the mouse stays as smooth as it
+ * always is — the body turns, the camera flies.
+ *
+ * <h2>Camera clip</h2>
+ *
+ * <p>With clipping on, each tick's step is a raycast against block colliders and the camera stops at
+ * the surface instead of entering the wall. The check runs from the current point toward the next
+ * one, so a wall the camera is already inside will not trap it: the ray still gets out.
  */
 public class Freecam extends Module {
 
     private static Freecam active;
 
-    private final NumberSetting speed = add(new NumberSetting("Speed", 2.5, 0.0, 10.0, 0.5));
-    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 128.0, 8.0, 512.0, 1.0, "m"));
-    private final BoolSetting disableOnDamage = add(new BoolSetting("Disable on damage", true));
-    private final BoolSetting freezePlayer = add(new BoolSetting("Freeze Player", true));
-    private final BoolSetting scrollSpeed = add(new BoolSetting("Scroll Speed", true));
-    private final BoolSetting allowDigging = add(new BoolSetting("Allow digging", false));
-    private final BoolSetting allowInteracting = add(new BoolSetting("Allow interacting", false));
-    private final BoolSetting allowPlacing = add(new BoolSetting("Allow placing", false));
+    private final NumberSetting speed = add(new NumberSetting("Speed", 2.5, 0.5, 10.0, 0.5));
+    private final BoolSetting cameraClip = add(new BoolSetting("Camera Clip", true));
 
+    /** Where the camera is now, in eye-height coordinates. */
     private Vec3 pos;
-    private Vec3 prevPos;
-    private Vec3 anchor;
+
+    /** Where the camera was last tick; the render interpolates between the two. */
+    private Vec3 prev;
+
+    private Object level;
 
     public Freecam() {
-        super("Freecam", "Leave your body and look around. Camera-only, position packets keep flowing.", Category.RENDER);
+        super("Freecam", "Flies the view away from the body. Client-side only, with camera clipping.",
+                Category.RENDER);
         setKeybind(InputConstants.KEY_V);
     }
 
@@ -43,110 +59,50 @@ public class Freecam extends Module {
         return active;
     }
 
-    public boolean hasCamera() {
+    /** True while a free camera point exists; movement and mining modules check this. */
+    public static boolean isActive() {
+        return active != null && active.isEnabled() && active.pos != null;
+    }
+
+    /** True once the mixins have a point to render. */
+    public boolean isDriving() {
         return pos != null;
     }
 
-    public static boolean isActive() {
-        return active != null && active.isEnabled() && active.hasCamera();
-    }
-
-    public boolean isFreezing() {
-        return freezePlayer.get();
-    }
-
-    public boolean allowDigging() {
-        return allowDigging.get();
-    }
-
-    public boolean allowPlacing() {
-        return allowPlacing.get();
-    }
-
-    public boolean allowInteracting() {
-        return allowInteracting.get();
-    }
-
-    public float getYaw() {
-        return mc().player == null ? 0f : mc().player.getYRot();
-    }
-
-    public float getPitch() {
-        return mc().player == null ? 0f : mc().player.getXRot();
-    }
-
-    public void anchorPlayer(LocalPlayer player) {
-        if (anchor == null) {
-            anchor = player.position();
-            return;
-        }
-        if (player.position().distanceToSqr(anchor) > 64.0) {
-            anchor = player.position();
-            return;
-        }
-        if (!freezePlayer.get()) {
-            return;
-        }
-        player.setPos(anchor);
-        player.setOldPosAndRot();
-        player.setDeltaMovement(Vec3.ZERO);
-        player.resetFallDistance();
-        player.setSprinting(false);
-        try {
-            player.input.keyPresses = net.minecraft.world.entity.player.Input.EMPTY;
-        } catch (Throwable ignored) {
-        }
-        try {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.options != null) {
-                mc.options.keyUp.setDown(false);
-                mc.options.keyDown.setDown(false);
-                mc.options.keyLeft.setDown(false);
-                mc.options.keyRight.setDown(false);
-                mc.options.keyJump.setDown(false);
-                mc.options.keyShift.setDown(false);
-                mc.options.keySprint.setDown(false);
-            }
-        } catch (Throwable ignored) {
-        }
-        anchor = player.position();
-    }
-
-    public Vec3 getCameraPosition() {
-        return pos == null ? Vec3.ZERO : pos;
-    }
-
-    public Vec3 getCameraPosition(float partialTick) {
+    /** Interpolated camera point for this frame, so flight is smooth between ticks. */
+    public Vec3 renderPos(float partialTick) {
         if (pos == null) {
-            return Vec3.ZERO;
+            return null;
         }
-        if (prevPos == null) {
+        if (prev == null) {
             return pos;
         }
-        double t = Mth.clamp(partialTick, 0f, 1f);
         return new Vec3(
-                Mth.lerp(t, prevPos.x, pos.x),
-                Mth.lerp(t, prevPos.y, pos.y),
-                Mth.lerp(t, prevPos.z, pos.z));
+                Mth.lerp(partialTick, prev.x, pos.x),
+                Mth.lerp(partialTick, prev.y, pos.y),
+                Mth.lerp(partialTick, prev.z, pos.z));
     }
 
     @Override
     public void onEnable() {
         active = this;
         if (mc().player == null) {
+            pos = null;
+            prev = null;
+            level = null;
             return;
         }
-        anchor = mc().player.position();
         pos = mc().player.getEyePosition();
-        prevPos = pos;
+        prev = pos;
+        level = mc().level;
     }
 
     @Override
     public void onDisable() {
         active = null;
         pos = null;
-        prevPos = null;
-        anchor = null;
+        prev = null;
+        level = null;
     }
 
     @Override
@@ -154,17 +110,23 @@ public class Freecam extends Module {
         if (mc().player == null || mc().level == null) {
             return;
         }
-        if (disableOnDamage.get() && mc().player.hurtTime != 0) {
+        if (mc().player.isDeadOrDying()) {
             setEnabled(false);
             return;
         }
+
+        // Dimension change: the old point belongs to a level that is gone.
+        if (level != mc().level) {
+            level = mc().level;
+            pos = mc().player.getEyePosition();
+            prev = pos;
+        }
         if (pos == null) {
             pos = mc().player.getEyePosition();
-            prevPos = pos;
-            anchor = mc().player.position();
+            prev = pos;
         }
 
-        prevPos = pos;
+        prev = pos;
 
         if (mc().gui.screen() != null) {
             return;
@@ -176,29 +138,32 @@ public class Freecam extends Module {
         }
 
         float yaw = mc().player.getYRot();
+        float pitch = mc().player.getXRot();
+
         double mx = 0.0;
         double my = 0.0;
         double mz = 0.0;
 
+        Vec3 forward = Vec3.directionFromRotation(pitch, yaw);
+        Vec3 left = Vec3.directionFromRotation(0f, yaw - 90f);
+
         if (mc().options.keyUp.isDown()) {
-            Vec3 h = horizontal(yaw, 1.0);
-            mx += h.x;
-            mz += h.z;
+            mx += forward.x;
+            my += forward.y;
+            mz += forward.z;
         }
         if (mc().options.keyDown.isDown()) {
-            Vec3 h = horizontal(yaw, 1.0);
-            mx -= h.x;
-            mz -= h.z;
+            mx -= forward.x;
+            my -= forward.y;
+            mz -= forward.z;
         }
         if (mc().options.keyLeft.isDown()) {
-            Vec3 h = horizontal(yaw - 90f, 1.0);
-            mx += h.x;
-            mz += h.z;
+            mx += left.x;
+            mz += left.z;
         }
         if (mc().options.keyRight.isDown()) {
-            Vec3 h = horizontal(yaw + 90f, 1.0);
-            mx += h.x;
-            mz += h.z;
+            mx -= left.x;
+            mz -= left.z;
         }
         if (mc().options.keyJump.isDown()) {
             my += 1.0;
@@ -208,43 +173,28 @@ public class Freecam extends Module {
         }
 
         double len = Math.sqrt(mx * mx + my * my + mz * mz);
-        if (len > 1.0E-9) {
-            double inv = 1.0 / len;
-            mx *= inv;
-            my *= inv;
-            mz *= inv;
-            pos = pos.add(mx * step, my * step * 0.93, mz * step);
-        }
-
-        leash();
-    }
-
-    private static Vec3 horizontal(float yaw, double step) {
-        double rad = Math.toRadians(yaw);
-        return new Vec3(-Math.sin(rad) * step, 0, Math.cos(rad) * step);
-    }
-
-    private void leash() {
-        if (mc().player == null || pos == null) {
+        if (len < 1.0E-9) {
             return;
         }
-        Vec3 origin = mc().player.getEyePosition();
-        double max = maxDistance.get();
-        Vec3 offset = pos.subtract(origin);
-        if (offset.lengthSqr() > max * max) {
-            pos = origin.add(offset.normalize().scale(max));
-        }
+
+        Vec3 wanted = pos.add(mx / len * step, my / len * step, mz / len * step);
+        pos = cameraClip.get() ? clip(pos, wanted) : wanted;
     }
 
-    public void addScroll(double amount) {
-        if (!scrollSpeed.get() || amount == 0.0) {
-            return;
+    /** Stops the step at the first block surface between the two points. */
+    private Vec3 clip(Vec3 from, Vec3 to) {
+        if (mc().level == null || mc().player == null) {
+            return to;
         }
-        double next = Mth.clamp(speed.get() + Math.signum(amount) * 0.1, 0.0, 10.0);
-        if (Math.abs(next - speed.get()) < 1.0E-6) {
-            return;
+        BlockHitResult hit = mc().level.clip(new ClipContext(from, to,
+                ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc().player));
+        if (hit.getType() == HitResult.Type.MISS) {
+            return to;
         }
-        speed.set(next);
-        AuraLB.markDirty();
+        // Back off along the ray so the near plane never sits inside the face it stopped on.
+        Vec3 surface = hit.getLocation();
+        Vec3 normal = new Vec3(hit.getDirection().getStepX(), hit.getDirection().getStepY(),
+                hit.getDirection().getStepZ());
+        return surface.add(normal.scale(0.05));
     }
 }

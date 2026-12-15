@@ -2,24 +2,18 @@ package com.auralb.client.util;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * 3D drawing for 26.3.
@@ -42,34 +36,12 @@ public final class WorldRender {
     }
 
     public static void init() {
-        RenderPipeline depthPipeline = RenderPipelines.register(RenderPipeline
-                .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath("auralb", "pipeline/overlay_respect_depth"))
-                .build());
-
-        RenderPipeline xrayPipeline = RenderPipelines.register(RenderPipeline
-                .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath("auralb", "pipeline/overlay_through_walls"))
-                .withDepthStencilState(Optional.empty())
-                .build());
-
-        depthType = createRenderType("auralb:overlay_respect_depth", depthPipeline);
-        xrayType = createRenderType("auralb:overlay_through_walls", xrayPipeline);
-    }
-
-    /**
-     * {@code RenderType.create} is package private, so it is called reflectively once at startup.
-     * If that ever fails the vanilla debug box type is used and ESP simply respects the depth buffer.
-     */
-    private static RenderType createRenderType(String name, RenderPipeline pipeline) {
-        try {
-            Method create = RenderType.class.getDeclaredMethod("create", String.class, RenderSetup.class);
-            create.setAccessible(true);
-            return (RenderType) create.invoke(null, name, RenderSetup.builder(pipeline).createRenderSetup());
-        } catch (Throwable throwable) {
-            com.auralb.client.AuraLB.LOGGER.warn("Could not create render type {}; falling back to debug boxes", name);
-            return null;
-        }
+        // 26.3 makes RenderPipelines.register and DEBUG_FILLED_SNIPPET private, so a custom
+        // pipeline cannot be built from the public surface any more. The vanilla debug types are
+        // the same two passes the custom ones were copied from: filled boxes respect the depth
+        // buffer, debug quads draw through walls.
+        depthType = RenderTypes.debugFilledBox();
+        xrayType = RenderTypes.debugQuads();
     }
 
     public static Frame begin(LevelRenderContext context) {

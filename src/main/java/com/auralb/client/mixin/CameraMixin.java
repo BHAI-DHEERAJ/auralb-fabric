@@ -5,7 +5,7 @@ import com.auralb.client.module.modules.Freecam;
 import com.auralb.client.module.modules.Zoom;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -15,47 +15,84 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Camera hooks for freecam, field of view and zoom.
+ * Field of view, zoom, and the freecam transplant.
  *
- * <p>The freecam position is written right after the camera takes the body position, inside
- * {@code Camera.update}. That is where the game builds the cull frustum from the camera position
- * and the projection matrix. When the position changed only later in {@code extractRenderState},
- * the level was still culled with the frustum around the body, so chunks near the flying camera
- * were dropped and the world looked like it had holes. Moving the camera first makes the frustum,
- * the block position, the fog and the render state all come from the freecam.
+ * <p>The freecam hook runs around {@code Camera.update} rather than after it. Everything the frame
+ * needs — the eye point, the view rotation, the cull frustum, the fog probe — is derived from the
+ * camera entity inside that method, so the free camera only has to sit on the entity for the length
+ * of the call: the entity is moved onto the free point at the head and put back at the return. The
+ * camera therefore ends up genuinely at the free point, with a frustum built for it, while the body
+ * itself never moves a block and never sends a packet.</p>
  *
- * <p>The rotation is not touched: it stays the player's, so the mouse turns the camera exactly
- * like vanilla turns the player.
+ * <p>Old position and old rotation are written with the new ones so the entity's own interpolation
+ * resolves to exactly the free point. The player's rotation is not touched: the view flies, the body
+ * turns, which keeps the mouse response identical to normal play.</p>
  */
 @Mixin(Camera.class)
 public abstract class CameraMixin {
 
     @Shadow
-    protected abstract void setPosition(Vec3 position);
+    private Entity entity;
 
-    /**
-     * Places the camera before {@code update} builds the cull frustum. {@code alignWithEntity} is
-     * the last step that writes the position, so this is the right hook: everything after it
-     * (frustum, block position, fog, render state) then comes from the freecam.
-     */
-    @Inject(method = "alignWithEntity", at = @At("TAIL"))
-    private void auralb$freecamBeforeCull(float partialTick, CallbackInfo ci) {
+    private Vec3 auralb$savedPos;
+    private double auralb$savedXo;
+    private double auralb$savedYo;
+    private double auralb$savedZo;
+    private float auralb$savedXRot;
+    private float auralb$savedYRot;
+    private float auralb$savedXRotO;
+    private float auralb$savedYRotO;
+    private boolean auralb$transplanted;
+
+    @Inject(method = "update", at = @At("HEAD"))
+    private void auralb$freecamApply(DeltaTracker delta, CallbackInfo ci) {
+        auralb$transplanted = false;
         Freecam freecam = Freecam.active();
-        if (freecam == null || !freecam.isEnabled() || !freecam.hasCamera()) {
+        if (freecam == null || !freecam.isEnabled() || !freecam.isDriving()
+                || entity == null || delta == null) {
             return;
         }
-        setPosition(freecam.getCameraPosition(partialTick));
+        Vec3 at = freecam.renderPos(delta.getGameTimeDeltaPartialTick(false));
+        if (at == null) {
+            return;
+        }
+
+        auralb$savedPos = entity.position();
+        auralb$savedXo = entity.xo;
+        auralb$savedYo = entity.yo;
+        auralb$savedZo = entity.zo;
+        auralb$savedXRot = entity.getXRot();
+        auralb$savedYRot = entity.getYRot();
+        auralb$savedXRotO = entity.xRotO;
+        auralb$savedYRotO = entity.yRotO;
+
+        entity.setPos(at.x, at.y, at.z);
+        // Both ends of the interpolation are the free point, so the camera resolves exactly onto it.
+        entity.xo = at.x;
+        entity.yo = at.y;
+        entity.zo = at.z;
+        entity.xRotO = entity.getXRot();
+        entity.yRotO = entity.getYRot();
+        auralb$transplanted = true;
     }
 
-    /** Same position again when the render state is filled, in case the hook above is skipped. */
-    @Inject(method = "extractRenderState", at = @At("HEAD"))
-    private void auralb$freecamPosition(CameraRenderState state, DeltaTracker delta, CallbackInfo ci) {
-        Freecam freecam = Freecam.active();
-        if (freecam == null || !freecam.isEnabled() || !freecam.hasCamera()) {
+    @Inject(method = "update", at = @At("RETURN"))
+    private void auralb$freecamRestore(DeltaTracker delta, CallbackInfo ci) {
+        if (!auralb$transplanted) {
             return;
         }
-        float partialTick = delta == null ? 0f : delta.getGameTimeDeltaPartialTick(false);
-        setPosition(freecam.getCameraPosition(partialTick));
+        auralb$transplanted = false;
+        if (entity == null || auralb$savedPos == null) {
+            return;
+        }
+        entity.setPos(auralb$savedPos.x, auralb$savedPos.y, auralb$savedPos.z);
+        entity.xo = auralb$savedXo;
+        entity.yo = auralb$savedYo;
+        entity.zo = auralb$savedZo;
+        entity.setXRot(auralb$savedXRot);
+        entity.setYRot(auralb$savedYRot);
+        entity.xRotO = auralb$savedXRotO;
+        entity.yRotO = auralb$savedYRotO;
     }
 
     @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)

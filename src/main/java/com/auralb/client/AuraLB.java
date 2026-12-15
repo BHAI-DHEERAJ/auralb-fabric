@@ -6,6 +6,7 @@ import com.auralb.client.util.WorldRender;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -68,6 +69,10 @@ public final class AuraLB implements ClientModInitializer {
                 com.auralb.client.module.modules.AutoQuiz.handle(message));
         ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
                 com.auralb.client.module.modules.AutoQuiz.handle(message));
+
+        // Outgoing chat: the Chat module tags the line and masks blocked words before the packet.
+        ClientSendMessageEvents.MODIFY_CHAT.register(
+                com.auralb.client.module.modules.Chat::transform);
 
         // 26.x: geometry must be submitted before the level render pass opens. Submitting while the
         // pass is open makes the command encoder refuse vertex uploads and crashes the client.

@@ -15,8 +15,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Overrides the walk input after the keyboard has read it.
  *
  * <p>The hook has to sit on {@link KeyboardInput#tick()}: that class overrides
- * {@code ClientInput.tick()} without calling it, so a hook on the parent never ran and the
- * path walkers sent no movement at all.
+ * {@code ClientInput.tick()} without calling it, so a hook on the parent never ran and the path
+ * walkers sent no movement at all.</p>
+ *
+ * <p>While the freecam is flying the view, the body must not walk: the keys belong to the camera.
+ * Zeroing the input here means the player's own movement code sees a player standing perfectly still,
+ * so nothing the freecam does can produce a movement packet.</p>
  */
 @Mixin(KeyboardInput.class)
 public abstract class KeyboardInputMixin {
@@ -29,11 +33,8 @@ public abstract class KeyboardInputMixin {
 
     @Inject(method = "tick", at = @At("TAIL"))
     private void auralb$overrideInput(CallbackInfo ci) {
-        Freecam freecam = Freecam.active();
-        boolean freezing = freecam != null && freecam.isEnabled() && freecam.isFreezing();
-
-        if (freezing) {
-            keyPresses = Input.EMPTY;
+        if (Freecam.isActive()) {
+            keyPresses = new Input(false, false, false, false, false, false, false);
             moveVector = Vec2.ZERO;
             return;
         }

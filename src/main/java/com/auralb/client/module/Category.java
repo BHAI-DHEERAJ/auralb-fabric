@@ -3,6 +3,7 @@ package com.auralb.client.module;
 public enum Category {
     COMBAT("Combat", 0xFFFF6B6B),
     RENDER("Render", 0xFF66D9EF),
+    MOVEMENT("Movement", 0xFFF9E2AF),
     WORLD("World", 0xFFA6E3A1),
     CLIENT("Client", 0xFFCBA6F7);
 
