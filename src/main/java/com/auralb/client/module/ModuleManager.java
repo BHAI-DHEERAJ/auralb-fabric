@@ -61,6 +61,7 @@ import com.auralb.client.module.modules.TriggerBot;
 import com.auralb.client.module.modules.SpearFly;
 import com.auralb.client.module.modules.WalkTo;
 import com.auralb.client.module.modules.Waypoint;
+import com.auralb.client.module.modules.ViewLock;
 import com.auralb.client.util.HudText;
 import com.auralb.client.util.WorldRender;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -143,6 +144,7 @@ public final class ModuleManager {
         register(new EndPortalESP());
         register(new Tracer());
         register(new Waypoint());
+        register(new ViewLock());
         register(new LogGrinder());
         register(new RtpPlayerFinder());
         register(new SugarcaneFarm());
