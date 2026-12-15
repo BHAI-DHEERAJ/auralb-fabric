@@ -76,9 +76,9 @@ public class Nametags extends Module {
                     (int) (60 + ratio * 175f),
                     90);
 
-            float height = entity.getBbHeight() + 0.42f;
+            float height = entity.getEyeHeight() + 0.35f;
             if (entity.isCrouching()) {
-                height -= 0.22f;
+                height -= 0.15f;
             }
             Vec3 anchor = entity.position().add(0, height, 0);
 
