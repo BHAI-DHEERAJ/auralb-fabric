@@ -102,9 +102,9 @@ public abstract class CameraMixin {
     }
 
     @Inject(method = "getMaxZoom", at = @At("HEAD"), cancellable = true)
-    private void auralb$noCameraClip(float partialTick, CallbackInfoReturnable<Float> cir) {
+    private void auralb$noCameraClip(float desiredDistance, CallbackInfoReturnable<Float> cir) {
         if (NoCameraClip.active()) {
-            cir.setReturnValue(1000.0f);
+            cir.setReturnValue(desiredDistance);
         }
     }
 

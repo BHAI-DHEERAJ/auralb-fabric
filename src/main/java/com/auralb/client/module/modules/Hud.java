@@ -78,17 +78,17 @@ public class Hud extends Module {
             for (Module module : enabled) {
                 String label = module.getName();
                 int textW = mc().font.width(label);
-                float w = textW + 16;
+                float w = textW + 12;
                 float x = screenW - w - 6;
-                float h = 14;
+                float h = 12;
+                int color = module.getCategory().getColor();
 
-                Render2D.rect(graphics, x + w - 2, y + 2, 1, h - 4, accent);
-                Render2D.roundedGradient(graphics, x, y, w, h, 3,
-                        ColorUtil.withAlpha(0xFF1A2030, opacity.get().floatValue()),
-                        ColorUtil.withAlpha(0xFF11151E, (float) (opacity.get() * 0.9)));
-                graphics.text(mc().font, label, (int) (x + 12), (int) (y + 3),
-                        0xFFF2F5FA, true);
-                y += h + 2;
+                Render2D.roundedRect(graphics, x, y, w, h, 4,
+                        ColorUtil.withAlpha(0xFF0F131C, (float) (opacity.get() * 0.55)));
+                Render2D.rect(graphics, x + w - 2, y + 2, 1, h - 4, color);
+                graphics.text(mc().font, label, (int) (x + 6), (int) (y + 2),
+                        color, true);
+                y += h + 1;
             }
         }
 
