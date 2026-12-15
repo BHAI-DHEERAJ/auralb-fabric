@@ -53,6 +53,7 @@ import com.auralb.client.module.modules.Nametags;
 import com.auralb.client.module.modules.NoCameraClip;
 import com.auralb.client.module.modules.NoBobbing;
 import com.auralb.client.module.modules.RtpPlayerFinder;
+import com.auralb.client.module.modules.RightClickSpam;
 import com.auralb.client.module.modules.StorageESP;
 import com.auralb.client.module.modules.SugarcaneFarm;
 import com.auralb.client.module.modules.Tracer;
@@ -109,6 +110,7 @@ public final class ModuleManager {
         register(new AutoTool());
         register(new AutoTunnel());
         register(new AutoBuild());
+        register(new RightClickSpam());
         register(new CleanSpace());
         register(new CobblestoneMiner());
         register(new WalkMiner());
