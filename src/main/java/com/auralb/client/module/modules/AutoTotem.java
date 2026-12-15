@@ -10,7 +10,7 @@ public class AutoTotem extends Module {
     public static AutoTotem instance;
 
     public AutoTotem() {
-        super("AutoTotem", "Keeps a totem in the offhand.", Category.PLAYER);
+        super("AutoTotem", "Keeps a totem in the offhand.", Category.WORLD);
         instance = this;
     }
 

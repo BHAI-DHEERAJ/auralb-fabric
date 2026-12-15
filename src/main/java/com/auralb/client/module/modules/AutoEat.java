@@ -18,14 +18,14 @@ public class AutoEat extends Module {
     private int previousSlot = -1;
 
     public AutoEat() {
-        super("AutoEat", "Eats when food is low, then returns to the old slot.", Category.PLAYER);
+        super("AutoEat", "Eats when food is low, then returns to the old slot.", Category.WORLD);
         instance = this;
     }
 
     @Override
     public void onDisable() {
         if (eating && previousSlot >= 0 && mc().player != null) {
-            mc().player.getInventory().selected = previousSlot;
+            mc().player.getInventory().setSelectedSlot(previousSlot);
         }
         eating = false;
         previousSlot = -1;
@@ -37,7 +37,7 @@ public class AutoEat extends Module {
         Inventory inv = mc().player.getInventory();
         if (eating) {
             if (!mc().player.isUsingItem()) {
-                if (previousSlot >= 0) inv.selected = previousSlot;
+                if (previousSlot >= 0) inv.setSelectedSlot(previousSlot);
                 eating = false;
                 previousSlot = -1;
             }
@@ -53,8 +53,8 @@ public class AutoEat extends Module {
             }
         }
         if (foodSlot < 0) return;
-        previousSlot = inv.selected;
-        inv.selected = foodSlot;
+        previousSlot = inv.getSelectedSlot();
+        inv.setSelectedSlot(foodSlot);
         mc().player.startUsingItem(InteractionHand.MAIN_HAND);
         eating = true;
     }

@@ -78,7 +78,8 @@ public class TriggerBot extends Module {
         }
         if (swing.get()) {
             try {
-                mc().player.swing(InteractionHand.MAIN_HAND);
+                mc().player.swing(InteractionHand.MAIN_HAND,
+                        mc().player.getMainHandItem().getAttackAnimation(), false);
             } catch (Throwable ignored) {
             }
         }
