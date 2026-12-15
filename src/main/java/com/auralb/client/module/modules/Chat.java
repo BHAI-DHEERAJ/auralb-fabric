@@ -72,9 +72,20 @@ public class Chat extends Module {
             out = mask(out);
         }
         if (module.suffix.get()) {
-            out = out + " | AuraLB | " + module.prefix.get();
+            out = out + " | AuraLB | " + randomTag();
         }
         return out;
+    }
+
+    private static final java.util.Random RANDOM = new java.util.Random();
+
+    private static String randomTag() {
+        String chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+        StringBuilder sb = new StringBuilder(6);
+        for (int i = 0; i < 6; i++) {
+            sb.append(chars.charAt(RANDOM.nextInt(chars.length())));
+        }
+        return sb.toString();
     }
 
     /** Masks the blocked words in a line, keeping punctuation, spacing and case. */
