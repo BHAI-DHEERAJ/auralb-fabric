@@ -1,7 +1,6 @@
 package com.auralb.client.util;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -65,7 +64,7 @@ public final class KeyNames {
         ALIASES.put("alt", InputConstants.KEY_LALT);
         ALIASES.put("lalt", InputConstants.KEY_LALT);
         ALIASES.put("ralt", InputConstants.KEY_RALT);
-        ALIASES.put("super", GLFW.GLFW_KEY_LEFT_SUPER);
+        ALIASES.put("super", 343);
         ALIASES.put("win", GLFW.GLFW_KEY_LEFT_SUPER);
         ALIASES.put("meta", GLFW.GLFW_KEY_LEFT_SUPER);
         ALIASES.put("caps", InputConstants.KEY_CAPSLOCK);
@@ -92,8 +91,8 @@ public final class KeyNames {
         ALIASES.put("bracketleft", InputConstants.KEY_LBRACKET);
         ALIASES.put("bracketright", InputConstants.KEY_RBRACKET);
         ALIASES.put("numlock", InputConstants.KEY_NUMLOCK);
-        ALIASES.put("scroll", GLFW.GLFW_KEY_SCROLL_LOCK);
-        ALIASES.put("scrolllock", GLFW.GLFW_KEY_SCROLL_LOCK);
+        ALIASES.put("scroll", 281);
+        ALIASES.put("scrolllock", 281);
         ALIASES.put("pause", InputConstants.KEY_PAUSE);
         ALIASES.put("printscreen", InputConstants.KEY_PRINTSCREEN);
 
