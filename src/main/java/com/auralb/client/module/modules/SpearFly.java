@@ -72,7 +72,7 @@ public class SpearFly extends Module {
         // Swap back immediately.
         inv.setSelectedSlot(previousSlot);
 
-        cooldown = (int) delay.get();
+        cooldown = (int) Math.round(delay.get());
     }
 
     private int findSpearSlot() {
