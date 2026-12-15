@@ -9,6 +9,7 @@ import com.auralb.client.module.modules.AutoTotem;
 import com.auralb.client.module.modules.Baritone;
 import com.auralb.client.module.modules.AutoOre;
 import com.auralb.client.module.modules.AutoTool;
+import com.auralb.client.module.modules.AutoTunnel;
 import com.auralb.client.module.modules.BlockESP;
 import com.auralb.client.module.modules.Chat;
 import com.auralb.client.module.modules.CleanSpace;
@@ -96,6 +97,7 @@ public final class ModuleManager {
         register(new AutoOre());
         register(new AutoMine());
         register(new AutoTool());
+        register(new AutoTunnel());
         register(new CleanSpace());
         register(new CobblestoneMiner());
         register(new WalkMiner());
