@@ -43,4 +43,12 @@ public abstract class BlockStateXrayMixin {
             cir.setReturnValue(false);
         }
     }
+
+    @Inject(method = "skipRendering", at = @At("HEAD"), cancellable = true)
+    private void auralb$xraySkipRendering(BlockState other, net.minecraft.core.Direction direction,
+                                          CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof BlockState state && XRay.hides(state)) {
+            cir.setReturnValue(false);
+        }
+    }
 }

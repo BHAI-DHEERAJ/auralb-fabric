@@ -46,6 +46,7 @@ public final class WorldRender {
 
     public static Frame begin(LevelRenderContext context) {
         CameraRenderState camera = context.levelState().cameraRenderState;
+        HudText.beginFrame(camera);
         return new Frame(context, camera.pos);
     }
 
@@ -214,8 +215,6 @@ public final class WorldRender {
         }
 
         public void flush() {
-            HudText.beginFrame(context.levelState().cameraRenderState);
-
             PoseStack pose = context.poseStack();
             SubmitNodeCollector collector = context.submitNodeCollector();
 

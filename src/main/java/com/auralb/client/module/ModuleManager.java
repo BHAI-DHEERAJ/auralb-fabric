@@ -55,7 +55,8 @@ import com.auralb.client.module.modules.RtpPlayerFinder;
 import com.auralb.client.module.modules.StorageESP;
 import com.auralb.client.module.modules.SugarcaneFarm;
 import com.auralb.client.module.modules.Tracer;
-import com.auralb.client.module.modules.TriggerBot;
+import com.auralb.client.module.modules.KillAura;
+import com.auralb.client.module.modules.SpearFly;
 import com.auralb.client.module.modules.WalkTo;
 import com.auralb.client.module.modules.Waypoint;
 import com.auralb.client.util.HudText;
@@ -84,7 +85,8 @@ public final class ModuleManager {
             byCategory.put(category, new ArrayList<>());
         }
 
-        register(new TriggerBot());
+        register(new KillAura());
+        register(new SpearFly());
         register(new Critical());
         register(new Sprint());
         register(new AntiAFK());
