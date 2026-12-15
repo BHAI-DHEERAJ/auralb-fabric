@@ -29,7 +29,7 @@ public class RightClickSpam extends Module {
         if (mc().player == null || mc().level == null || mc().gameMode == null) {
             return;
         }
-        if (mc().screen != null) {
+        if (mc().gui.screen() != null) {
             return;
         }
 
@@ -56,7 +56,7 @@ public class RightClickSpam extends Module {
         } else if (hit instanceof EntityHitResult entityHit && hit.getType() == HitResult.Type.ENTITY) {
             Entity target = entityHit.getEntity();
             if (target != null) {
-                used = mc().gameMode.interact(mc().player, target, InteractionHand.MAIN_HAND).consumesAction();
+                used = mc().gameMode.interact(mc().player, target, entityHit, InteractionHand.MAIN_HAND).consumesAction();
             }
         }
 
