@@ -68,7 +68,7 @@ public class SpearFly extends Module {
         Inventory inv = mc().player.getInventory();
         for (int i = 0; i < 9; i++) {
             if (isSpear(inv.getItem(i))) {
-                inv.selected = i;
+                inv.setSelectedSlot(i);
                 return true;
             }
         }

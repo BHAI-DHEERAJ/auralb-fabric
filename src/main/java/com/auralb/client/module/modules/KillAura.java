@@ -67,7 +67,11 @@ public class KillAura extends Module {
 
         mc().gameMode.attack(mc().player, target);
         if (swing.get()) {
-            mc().player.swing(InteractionHand.MAIN_HAND);
+            net.minecraft.world.item.component.SwingAnimation anim =
+                    mc().player.getItemInHand(InteractionHand.MAIN_HAND).getAttackAnimation();
+            if (anim != null) {
+                mc().player.swing(InteractionHand.MAIN_HAND, anim, true);
+            }
         }
     }
 }
