@@ -66,13 +66,18 @@ public abstract class CameraMixin {
         auralb$savedXRotO = entity.xRotO;
         auralb$savedYRotO = entity.yRotO;
 
+        float partial = delta.getGameTimeDeltaPartialTick(false);
+        float fyaw = freecam.getInterpolatedYaw(partial);
+        float fpitch = freecam.getInterpolatedPitch(partial);
+
         entity.setPos(at.x, at.y, at.z);
-        // Both ends of the interpolation are the free point, so the camera resolves exactly onto it.
+        entity.setXRot(fpitch);
+        entity.setYRot(fyaw);
         entity.xo = at.x;
         entity.yo = at.y;
         entity.zo = at.z;
-        entity.xRotO = entity.getXRot();
-        entity.yRotO = entity.getYRot();
+        entity.xRotO = fpitch;
+        entity.yRotO = fyaw;
         auralb$transplanted = true;
     }
 

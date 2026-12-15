@@ -5,196 +5,256 @@ import com.auralb.client.module.Module;
 import com.auralb.client.setting.BoolSetting;
 import com.auralb.client.setting.NumberSetting;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Camera freecam: the view leaves the body and flies, the body stays exactly where it is.
- *
- * <p>The previous build flew the body and wrote the path into the player so the server received it.
- * That is a noclip fly, and any server without {@code allow-flight} answers it with
- * "flying is not enabled on this server" before any anticheat has to be involved. This module never
- * touches the player position, the player packet, or the player physics — nothing leaves the client,
- * so there is nothing to flag and nothing for the server to reject.
- *
- * <h2>Movement</h2>
- *
- * <p>Keys are sampled once per tick into a target point, and the camera is drawn between the
- * previous and current point across the frame's partial tick. That is the same interpolation vanilla
- * uses for the player, which is why the flight reads as smooth rather than stepping at 20 Hz. The
- * look direction is taken straight from the player's rotation, so the mouse stays as smooth as it
- * always is — the body turns, the camera flies.
- *
- * <h2>Camera clip</h2>
- *
- * <p>With clipping on, each tick's step is a raycast against block colliders and the camera stops at
- * the surface instead of entering the wall. The check runs from the current point toward the next
- * one, so a wall the camera is already inside will not trap it: the ray still gets out.
- */
 public class Freecam extends Module {
 
-    private static Freecam active;
+    public static Freecam instance;
 
-    private final NumberSetting speed = add(new NumberSetting("Speed", 2.5, 0.5, 10.0, 0.5));
-    private final BoolSetting cameraClip = add(new BoolSetting("Camera Clip", true));
+    public final NumberSetting travelSpeed = add(new NumberSetting("Travel Speed", 1.5, 0.1, 10.0, 0.1));
+    public final NumberSetting turboBoost = add(new NumberSetting("Turbo Boost", 2.0, 1.0, 8.0, 0.5));
+    public final BoolSetting smoothMotion = add(new BoolSetting("Smooth Motion", true));
+    public final BoolSetting ghostCrouch = add(new BoolSetting("Ghost Crouch", false));
+    public final BoolSetting echoInput = add(new BoolSetting("Echo Input", false));
+    public final BoolSetting detachedView = add(new BoolSetting("Detached View", true));
+    public final BoolSetting revealEntities = add(new BoolSetting("Reveal Entities", true));
+    public final BoolSetting scrollSteer = add(new BoolSetting("Scroll Steer", true));
+    public final NumberSetting viewRange = add(new NumberSetting("View Range", 16.0, 4.0, 32.0, 1.0));
 
-    /** Where the camera is now, in eye-height coordinates. */
+    private static final double SMOOTH_BASE = 0.001;
+    private static final float LOOK_SENSITIVITY = 0.5f;
+    private static final float MAX_FRAME_DELTA = 0.1f;
+    private static final float MIN_FRAME_DELTA = 0.016f;
+
+    private final Vec3 currentPosition = new Vec3(0, 0, 0);
+    private final Vec3 previousPosition = new Vec3(0, 0, 0);
+    private final Vec3 velocity = new Vec3(0, 0, 0);
+    private float yaw;
+    private float pitch;
+    private float previousYaw;
+    private float previousPitch;
+    private float currentSpeed;
+    private long lastFrameTime;
+    private CameraType savedPerspective;
+    private boolean savedChunkCulling;
+    private float savedPlayerYaw;
+    private float savedPlayerPitch;
+    private boolean wasSneaking;
+    private boolean heldSneak;
+    private boolean heldSprint;
+    private int savedViewDistance;
+
     private Vec3 pos;
-
-    /** Where the camera was last tick; the render interpolates between the two. */
-    private Vec3 prev;
-
-    private Object level;
+    private boolean activeFlag;
 
     public Freecam() {
-        super("Freecam", "Flies the view away from the body. Client-side only, with camera clipping.",
-                Category.RENDER);
+        super("Freecam", "Fly a detached camera while your body stays frozen.", Category.RENDER);
         setKeybind(InputConstants.KEY_V);
+        instance = this;
     }
 
     public static Freecam active() {
-        return active;
+        return instance != null && instance.isEnabled() && instance.pos != null ? instance : null;
     }
 
-    /** True while a free camera point exists; movement and mining modules check this. */
     public static boolean isActive() {
-        return active != null && active.isEnabled() && active.pos != null;
+        return active() != null;
     }
 
-    /** True once the mixins have a point to render. */
     public boolean isDriving() {
         return pos != null;
     }
 
-    /** Interpolated camera point for this frame, so flight is smooth between ticks. */
     public Vec3 renderPos(float partialTick) {
-        if (pos == null) {
-            return null;
-        }
-        if (prev == null) {
-            return pos;
-        }
-        return new Vec3(
-                Mth.lerp(partialTick, prev.x, pos.x),
-                Mth.lerp(partialTick, prev.y, pos.y),
-                Mth.lerp(partialTick, prev.z, pos.z));
+        if (pos == null) return null;
+        double x = Mth.lerp(partialTick, previousPosition.x, currentPosition.x);
+        double y = Mth.lerp(partialTick, previousPosition.y, currentPosition.y);
+        double z = Mth.lerp(partialTick, previousPosition.z, currentPosition.z);
+        return new Vec3(x, y, z);
+    }
+
+    public float getInterpolatedYaw(float partialTick) {
+        return previousYaw + Mth.wrapDegrees(yaw - previousYaw) * partialTick;
+    }
+
+    public float getInterpolatedPitch(float partialTick) {
+        return Mth.lerp(partialTick, previousPitch, pitch);
+    }
+
+    public void addRotation(double dx, double dy) {
+        yaw += (float) (dx * 0.15 * LOOK_SENSITIVITY);
+        pitch += (float) (dy * 0.15 * LOOK_SENSITIVITY);
+        yaw = Mth.wrapDegrees(yaw);
+        pitch = Mth.clamp(pitch, -90f, 90f);
+    }
+
+    public void addScroll(double amount) {
+        if (!scrollSteer.get() || amount == 0.0) return;
+        currentSpeed = Mth.clamp(currentSpeed + (float) Math.signum(amount) * 0.2f,
+                (float) travelSpeed.getMin(), (float) travelSpeed.getMax());
     }
 
     @Override
     public void onEnable() {
-        active = this;
-        if (mc().player == null) {
-            pos = null;
-            prev = null;
-            level = null;
+        instance = this;
+        activeFlag = true;
+        if (mc().player == null || mc().level == null) {
+            setEnabled(false);
             return;
         }
-        pos = mc().player.getEyePosition();
-        prev = pos;
-        level = mc().level;
+        savedPerspective = mc().options.getCameraType();
+        savedChunkCulling = mc().chunkCullingEnabled;
+        mc().chunkCullingEnabled = false;
+        expandLoadedWorld();
+        savedPlayerYaw = mc().player.getYRot();
+        savedPlayerPitch = mc().player.getXRot();
+        wasSneaking = mc().player.isCrouching();
+        captureHeldInput();
+        yaw = mc().player.getYRot();
+        pitch = mc().player.getXRot();
+        previousYaw = yaw;
+        previousPitch = pitch;
+        Vec3 camPos = mc().player.getEyePosition();
+        currentPosition.x = camPos.x;
+        currentPosition.y = camPos.y;
+        currentPosition.z = camPos.z;
+        previousPosition.x = camPos.x;
+        previousPosition.y = camPos.y;
+        previousPosition.z = camPos.z;
+        velocity.x = 0; velocity.y = 0; velocity.z = 0;
+        currentSpeed = (float) travelSpeed.get();
+        lastFrameTime = System.currentTimeMillis();
+        pos = camPos;
     }
 
     @Override
     public void onDisable() {
-        active = null;
+        instance = null;
+        activeFlag = false;
+        if (mc().player != null) {
+            mc().player.setYRot(savedPlayerYaw);
+            mc().player.setXRot(savedPlayerPitch);
+            mc().player.setYHeadRot(savedPlayerYaw);
+            mc().player.setYBodyRot(savedPlayerYaw);
+            mc().player.setCrouching(wasSneaking);
+            mc().player.setSprinting(false);
+        }
+        if (savedPerspective != null) {
+            mc().options.setCameraType(savedPerspective);
+        } else {
+            mc().options.setCameraType(CameraType.FIRST_PERSON);
+        }
+        mc().chunkCullingEnabled = savedChunkCulling;
+        restoreLoadedWorld();
+        velocity.x = 0; velocity.y = 0; velocity.z = 0;
+        heldSneak = false;
+        heldSprint = false;
         pos = null;
-        prev = null;
-        level = null;
+    }
+
+    private void expandLoadedWorld() {
+        if (mc().options == null) return;
+        savedViewDistance = mc().options.renderDistance().get();
+        int target = Mth.clamp((int) Math.round(viewRange.get()), 2, 32);
+        if (target > savedViewDistance) {
+            mc().options.renderDistance().set(target);
+        }
+    }
+
+    private void restoreLoadedWorld() {
+        if (mc().options == null) return;
+        mc().options.renderDistance().set(savedViewDistance);
+    }
+
+    private void captureHeldInput() {
+        heldSneak = mc().options != null && (mc().options.keyShift.isDown() || (mc().player != null && mc().player.isCrouching()));
+        heldSprint = mc().options != null && (mc().options.keySprint.isDown() || (mc().player != null && mc().player.isSprinting()));
     }
 
     @Override
     public void onTick() {
-        if (mc().player == null || mc().level == null) {
-            return;
-        }
-        if (mc().player.isDeadOrDying()) {
-            setEnabled(false);
-            return;
+        if (mc().player == null || mc().level == null) return;
+
+        // keep body rotation fixed
+        mc().player.setYRot(savedPlayerYaw);
+        mc().player.setXRot(savedPlayerPitch);
+        mc().player.setYHeadRot(savedPlayerYaw);
+        mc().player.setYBodyRot(savedPlayerYaw);
+        if (echoInput.get()) {
+            mc().player.setCrouching(heldSneak);
+            mc().player.setSprinting(heldSprint);
+        } else if (ghostCrouch.get() || wasSneaking) {
+            mc().player.setCrouching(ghostCrouch.get() || wasSneaking);
         }
 
-        // Dimension change: the old point belongs to a level that is gone.
-        if (level != mc().level) {
-            level = mc().level;
-            pos = mc().player.getEyePosition();
-            prev = pos;
-        }
-        if (pos == null) {
-            pos = mc().player.getEyePosition();
-            prev = pos;
-        }
-
-        prev = pos;
-
-        if (mc().gui.screen() != null) {
-            return;
-        }
-
-        double step = 0.215 * speed.get();
-        if (step <= 0.0) {
-            return;
-        }
-
-        float yaw = mc().player.getYRot();
-        float pitch = mc().player.getXRot();
-
-        double mx = 0.0;
-        double my = 0.0;
-        double mz = 0.0;
-
-        Vec3 forward = Vec3.directionFromRotation(pitch, yaw);
-        Vec3 left = Vec3.directionFromRotation(0f, yaw - 90f);
-
-        if (mc().options.keyUp.isDown()) {
-            mx += forward.x;
-            my += forward.y;
-            mz += forward.z;
-        }
-        if (mc().options.keyDown.isDown()) {
-            mx -= forward.x;
-            my -= forward.y;
-            mz -= forward.z;
-        }
-        if (mc().options.keyLeft.isDown()) {
-            mx += left.x;
-            mz += left.z;
-        }
-        if (mc().options.keyRight.isDown()) {
-            mx -= left.x;
-            mz -= left.z;
-        }
-        if (mc().options.keyJump.isDown()) {
-            my += 1.0;
-        }
-        if (mc().options.keyShift.isDown()) {
-            my -= 1.0;
-        }
-
-        double len = Math.sqrt(mx * mx + my * my + mz * mz);
-        if (len < 1.0E-9) {
-            return;
-        }
-
-        Vec3 wanted = pos.add(mx / len * step, my / len * step, mz / len * step);
-        pos = cameraClip.get() ? clip(pos, wanted) : wanted;
+        tickCameraView(1.0f);
+        pos = new Vec3(currentPosition.x, currentPosition.y, currentPosition.z);
     }
 
-    /** Stops the step at the first block surface between the two points. */
-    private Vec3 clip(Vec3 from, Vec3 to) {
-        if (mc().level == null || mc().player == null) {
-            return to;
+    public void tickCameraView(float tickProgress) {
+        if (mc().player == null || mc().level == null) return;
+
+        previousYaw = yaw;
+        previousPitch = pitch;
+        long now = System.currentTimeMillis();
+        float delta = (float) (now - lastFrameTime) / 1000.0f;
+        lastFrameTime = now;
+        delta = Math.min(delta, MAX_FRAME_DELTA);
+        if (delta < MIN_FRAME_DELTA) delta = MIN_FRAME_DELTA;
+
+        previousPosition.x = currentPosition.x;
+        previousPosition.y = currentPosition.y;
+        previousPosition.z = currentPosition.z;
+
+        float moveYaw = previousYaw + Mth.wrapDegrees(yaw - previousYaw) * tickProgress;
+        double yawRad = Math.toRadians(moveYaw);
+        double sinYaw = -Math.sin(yawRad);
+        double cosYaw = Math.cos(yawRad);
+        double rightX = -cosYaw;
+        double rightZ = sinYaw;
+
+        double moveX = 0, moveY = 0, moveZ = 0;
+        double step = currentSpeed * 2.0;
+        if (mc().options != null && mc().options.keySprint.isDown()) {
+            step *= Math.max(1.0, turboBoost.get());
         }
-        BlockHitResult hit = mc().level.clip(new ClipContext(from, to,
-                ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc().player));
-        if (hit.getType() == HitResult.Type.MISS) {
-            return to;
+        boolean frontView = mc().options != null && mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT;
+
+        if (mc().options != null) {
+            if (mc().options.keyUp.isDown()) { moveX += sinYaw * step; moveZ += cosYaw * step; }
+            if (mc().options.keyDown.isDown()) { moveX -= sinYaw * step; moveZ -= cosYaw * step; }
+            if (mc().options.keyRight.isDown()) {
+                if (frontView) { moveX -= rightX * step; moveZ -= rightZ * step; }
+                else { moveX += rightX * step; moveZ += rightZ * step; }
+            }
+            if (mc().options.keyLeft.isDown()) {
+                if (frontView) { moveX += rightX * step; moveZ += rightZ * step; }
+                else { moveX -= rightX * step; moveZ -= rightZ * step; }
+            }
+            if (mc().options.keyJump.isDown()) moveY += step;
+            if (mc().options.keyShift.isDown()) moveY -= step;
         }
-        // Back off along the ray so the near plane never sits inside the face it stopped on.
-        Vec3 surface = hit.getLocation();
-        Vec3 normal = new Vec3(hit.getDirection().getStepX(), hit.getDirection().getStepY(),
-                hit.getDirection().getStepZ());
-        return surface.add(normal.scale(0.05));
+
+        if (smoothMotion.get()) {
+            double blend = 1.0 - Math.pow(SMOOTH_BASE, delta);
+            velocity.x = Mth.lerp((float) blend, (float) velocity.x, (float) (moveX * 5.0));
+            velocity.y = Mth.lerp((float) blend, (float) velocity.y, (float) (moveY * 5.0));
+            velocity.z = Mth.lerp((float) blend, (float) velocity.z, (float) (moveZ * 5.0));
+        } else {
+            velocity.x = moveX * 5.0;
+            velocity.y = moveY * 5.0;
+            velocity.z = moveZ * 5.0;
+        }
+
+        currentPosition.x += velocity.x * delta;
+        currentPosition.y += velocity.y * delta;
+        currentPosition.z += velocity.z * delta;
     }
+
+    // NumberSetting min/max access helpers
+    private double getMinSpeed() { return travelSpeed.getMinimum(); }
+    private double getMaxSpeed() { return travelSpeed.getMaximum(); }
 }

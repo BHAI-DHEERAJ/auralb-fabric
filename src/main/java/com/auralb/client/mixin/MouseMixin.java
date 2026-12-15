@@ -1,5 +1,6 @@
 package com.auralb.client.mixin;
 
+import com.auralb.client.module.modules.Freecam;
 import com.auralb.client.module.modules.Zoom;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,6 +24,18 @@ public abstract class MouseMixin {
 
     @Shadow
     private double accumulatedDY;
+
+    @Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)
+    private void auralb$freecamLook(double sensitivity, CallbackInfo ci) {
+        Freecam freecam = Freecam.active();
+        if (freecam != null) {
+            freecam.addRotation(accumulatedDX, accumulatedDY);
+            accumulatedDX = 0;
+            accumulatedDY = 0;
+            ci.cancel();
+            return;
+        }
+    }
 
     @Inject(method = "turnPlayer", at = @At("HEAD"))
     private void auralb$zoomSensitivity(double sensitivity, CallbackInfo ci) {
