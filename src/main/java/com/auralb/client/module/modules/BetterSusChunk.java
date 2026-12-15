@@ -29,7 +29,7 @@ import java.util.List;
 public class BetterSusChunk extends Module {
 
     private final BoolSetting infiniteRange = add(new BoolSetting("Infinite Range", true));
-    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 16.0, 512.0, 16.0, "m"));
+    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 16.0, 2048.0, 16.0, "m"));
     private final NumberSetting minGrowth = add(new NumberSetting("Min Growth Blocks", 4.0, 1.0, 40.0, 1.0));
     private final BoolSetting tracers = add(new BoolSetting("Tracers", true));
     private final BoolSetting labels = add(new BoolSetting("Labels", true));

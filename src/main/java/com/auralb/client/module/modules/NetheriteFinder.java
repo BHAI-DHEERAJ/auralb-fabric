@@ -38,12 +38,12 @@ public class NetheriteFinder extends Module {
     private static final int MAX_Y = 22;
 
     private final BoolSetting infiniteRange = add(new BoolSetting("Infinite Range", true));
-    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 32.0, 512.0, 16.0, "m"));
+    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 32.0, 2048.0, 16.0, "m"));
     private final BoolSetting tracers = add(new BoolSetting("Chunk Tracers", true));
     private final BoolSetting onlyNether = add(new BoolSetting("Only In Nether", true));
     private final ColorSetting nearColor = add(new ColorSetting("Near Color", 0xFF4FC3F7));
     private final ColorSetting farColor = add(new ColorSetting("Far Color", 0xFF2F6B8F));
-    private final NumberSetting fadeDistance = add(new NumberSetting("Fade Distance", 192.0, 32.0, 512.0, 16.0, "m"));
+    private final NumberSetting fadeDistance = add(new NumberSetting("Fade Distance", 192.0, 32.0, 2048.0, 16.0, "m"));
 
     private final List<BlockPos> sections = new ArrayList<>();
 

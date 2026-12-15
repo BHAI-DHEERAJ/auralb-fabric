@@ -23,7 +23,7 @@ public class Nametags extends Module {
 
     private final BoolSetting players = add(new BoolSetting("Players", true));
     private final BoolSetting mobs = add(new BoolSetting("Mobs", false));
-    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 96.0, 8.0, 512.0, 1.0, "m"));
+    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 96.0, 8.0, 2048.0, 1.0, "m"));
     private final BoolSetting renderDistance = add(new BoolSetting("Infinite Range", true));
     private final NumberSetting scale = add(new NumberSetting("Scale", 1.0, 0.4, 2.5, 0.05));
     private final BoolSetting distanceScale = add(new BoolSetting("Distance Scale", true));

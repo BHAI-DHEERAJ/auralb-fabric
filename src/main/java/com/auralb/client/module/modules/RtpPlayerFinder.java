@@ -26,7 +26,7 @@ public class RtpPlayerFinder extends Module {
 
     private final ModeSetting command = add(new ModeSetting("RTP Command", "/rtp overworld",
             "/rtp overworld", "/rtp nether", "/rtp end", "/rtp the_end", "/rtp", "/rtp world", "/wild"));
-    private final NumberSetting playerRange = add(new NumberSetting("Player Range", 0.0, 0.0, 512.0, 16.0, "m"));
+    private final NumberSetting playerRange = add(new NumberSetting("Player Range", 0.0, 0.0, 2048.0, 16.0, "m"));
     private final NumberSetting wait = add(new NumberSetting("Wait After Landing", 5.0, 1.0, 60.0, 1.0, "s"));
     private final NumberSetting timeout = add(new NumberSetting("RTP Timeout", 10.0, 2.0, 60.0, 1.0, "s"));
     private final BoolSetting kick = add(new BoolSetting("Kick On Found", true));

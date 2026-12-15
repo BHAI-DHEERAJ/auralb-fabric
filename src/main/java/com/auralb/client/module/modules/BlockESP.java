@@ -134,7 +134,7 @@ public class BlockESP extends Module {
     private record Found(AABB box, Entry entry) {
     }
 
-    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 96.0, 16.0, 512.0, 1.0, "m"));
+    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 96.0, 16.0, 2048.0, 1.0, "m"));
     private final BoolSetting renderDistance = add(new BoolSetting("Infinite Range", true));
     private final NumberSetting tracerWidth = add(new NumberSetting("Tracer Width", 1.2, 0.5, 3.0, 0.1));
     private final BoolSetting throughWalls = add(new BoolSetting("Through Walls", true));
@@ -348,6 +348,7 @@ public class BlockESP extends Module {
             return;
         }
         boolean xray = throughWalls.get();
+        double tracerRange = com.auralb.client.util.Range.max(renderDistance.get(), maxDistance.get());
         Vec3 camera = frame.camera();
         Vec3 start = camera.add(Vec3.directionFromRotation(mc().player.getXRot(), mc().player.getYRot()).scale(0.6));
 
@@ -362,7 +363,7 @@ public class BlockESP extends Module {
                 frame.fill(bounds, ColorUtil.withAlpha(entry.espColor, (float) entry.fillOpacity), xray);
             }
             if (entry.tracer && globalTracers.get()
-                    && start.distanceToSqr(bounds.getCenter()) < 128.0 * 128.0) {
+                    && start.distanceToSqr(bounds.getCenter()) <= tracerRange * tracerRange) {
                 frame.line(start, bounds.getCenter(),
                         ColorUtil.withAlpha(entry.tracerColor, (float) entry.strokeOpacity),
                         tracerWidth.getFloat(), false);

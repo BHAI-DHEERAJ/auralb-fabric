@@ -21,7 +21,7 @@ import java.util.List;
  */
 public class GlowESP extends Module {
 
-    private final NumberSetting range = add(new NumberSetting("Range", 64.0, 8.0, 256.0, 8.0, "m"));
+    private final NumberSetting range = add(new NumberSetting("Range", 64.0, 8.0, 2048.0, 8.0, "m"));
     private final BoolSetting players = add(new BoolSetting("Players", true));
     private final BoolSetting hostiles = add(new BoolSetting("Hostiles", true));
     private final BoolSetting passives = add(new BoolSetting("Passives", false));

@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class ChunkFinder extends Module {
 
-    public final NumberSetting range = add(new NumberSetting("Range", 64.0, 16.0, 128.0, 8.0, "m"));
+    public final NumberSetting range = add(new NumberSetting("Range", 64.0, 16.0, 2048.0, 8.0, "m"));
     public final BoolSetting showAmethyst = add(new BoolSetting("Amethyst", true));
     public final BoolSetting showMined = add(new BoolSetting("Mined Amethyst", true));
     public final BoolSetting showTunnels = add(new BoolSetting("Tunnels", true));

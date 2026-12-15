@@ -30,7 +30,7 @@ import java.util.List;
 public class SusChunkFinder extends Module {
 
     private final BoolSetting infiniteRange = add(new BoolSetting("Infinite Range", true));
-    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 16.0, 512.0, 16.0, "m"));
+    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 16.0, 2048.0, 16.0, "m"));
     private final NumberSetting threshold = add(new NumberSetting("Min Grown", 3.0, 1.0, 50.0, 1.0));
     private final BoolSetting tracers = add(new BoolSetting("Tracers", true));
     private final BoolSetting labels = add(new BoolSetting("Labels", true));

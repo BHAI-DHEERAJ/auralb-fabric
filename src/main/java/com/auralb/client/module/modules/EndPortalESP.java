@@ -82,7 +82,7 @@ public class EndPortalESP extends Module {
     }
 
     private final BoolSetting infiniteRange = add(new BoolSetting("Infinite Range", true));
-    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 128.0, 16.0, 512.0, 1.0, "m"));
+    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 128.0, 16.0, 2048.0, 1.0, "m"));
     private final BoolSetting throughWalls = add(new BoolSetting("Through Walls", true));
 
     private final BoolSetting frames = add(new BoolSetting("Frames", true));

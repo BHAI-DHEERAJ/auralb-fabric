@@ -39,7 +39,7 @@ public class AmethystBypass extends Module {
     }
 
     private final BoolSetting infiniteRange = add(new BoolSetting("Infinite Range", true));
-    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 16.0, 512.0, 16.0, "m"));
+    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 16.0, 2048.0, 16.0, "m"));
     private final BoolSetting hideBuds = add(new BoolSetting("Hide Buds", false));
     private final BoolSetting labels = add(new BoolSetting("Chunk Labels", true));
     private final ColorSetting budColor = add(new ColorSetting("Bud Color", 0xFFAF52DE));

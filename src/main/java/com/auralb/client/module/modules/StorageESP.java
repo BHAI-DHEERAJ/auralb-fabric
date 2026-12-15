@@ -33,7 +33,7 @@ public class StorageESP extends Module {
     private record Entry(BlockPos pos, Kind kind) {
     }
 
-    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 64.0, 8.0, 512.0, 1.0, "m"));
+    private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 64.0, 8.0, 2048.0, 1.0, "m"));
     private final BoolSetting renderDistance = add(new BoolSetting("Infinite Range", true));
     private final BoolSetting chests = add(new BoolSetting("Chests", true));
     private final BoolSetting shulkers = add(new BoolSetting("Shulkers", true));
@@ -182,7 +182,7 @@ public class StorageESP extends Module {
         }
 
         if (labels.get()) {
-            double labelRange = Math.min(40.0, com.auralb.client.util.Range.max(renderDistance.get(), maxDistance.get()));
+            double labelRange = com.auralb.client.util.Range.max(renderDistance.get(), maxDistance.get());
             for (Entry entry : entries) {
                 if (mc().player != null && mc().player.position()
                         .distanceToSqr(Vec3.atCenterOf(entry.pos())) > labelRange * labelRange) {

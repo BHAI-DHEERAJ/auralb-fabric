@@ -41,7 +41,7 @@ public class SpawnerNametags extends Module {
     }
 
     private final BoolSetting infiniteRange = add(new BoolSetting("Infinite Range", true));
-    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 16.0, 512.0, 8.0, "m"));
+    private final NumberSetting range = add(new NumberSetting("Range", 128.0, 16.0, 2048.0, 8.0, "m"));
     private final BoolSetting labels = add(new BoolSetting("Labels", true));
     private final BoolSetting distance = add(new BoolSetting("Distance", true));
     private final BoolSetting boxes = add(new BoolSetting("Boxes", true));
