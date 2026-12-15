@@ -26,6 +26,7 @@ public class Nametags extends Module {
     private final NumberSetting maxDistance = add(new NumberSetting("Max Distance", 96.0, 8.0, 512.0, 1.0, "m"));
     private final BoolSetting renderDistance = add(new BoolSetting("Infinite Range", true));
     private final NumberSetting scale = add(new NumberSetting("Scale", 1.0, 0.4, 2.5, 0.05));
+    private final BoolSetting distanceScale = add(new BoolSetting("Distance Scale", true));
     private final BoolSetting health = add(new BoolSetting("Health", true));
     private final BoolSetting distance = add(new BoolSetting("Distance", true));
     private final BoolSetting background = add(new BoolSetting("Background", true));
@@ -41,6 +42,7 @@ public class Nametags extends Module {
             return;
         }
         double max = com.auralb.client.util.Range.max(renderDistance.get(), maxDistance.get());
+        float partial = mc().getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
         for (Entity entity : Entities.all()) {
             if (!(entity instanceof LivingEntity living) || entity == mc().player) {
@@ -80,11 +82,19 @@ public class Nametags extends Module {
             if (entity.isCrouching()) {
                 height -= 0.1f;
             }
-            Vec3 anchor = entity.position().add(0, height, 0);
+            // Interpolate the entity position so the tag stays locked to it while moving.
+            Vec3 anchor = new Vec3(entity.getX(partial), entity.getY(partial) + height, entity.getZ(partial));
+
+            float plateScale = scale.getFloat();
+            if (distanceScale.get()) {
+                // Near targets are larger, far targets are smaller. The anchor point is unchanged.
+                double t = Math.max(0.0, Math.min(1.0, dist / 64.0));
+                plateScale *= 1.25f - 0.70f * (float) t;
+            }
 
             if (background.get()) {
                 frame.panelLabel(anchor, title, info.length() == 0 ? null : info.toString(),
-                        accent, scale.getFloat());
+                        accent, plateScale);
             } else {
                 MutableComponent flat = Component.literal(title)
                         .withStyle(Style.EMPTY.withColor(0xFFF2F5FA));
@@ -92,7 +102,7 @@ public class Nametags extends Module {
                     flat.append(Component.literal(" " + info)
                             .withStyle(Style.EMPTY.withColor(0x9AA5BA)));
                 }
-                frame.label(anchor, flat, 0xFFFFFFFF, scale.getFloat(), false);
+                frame.label(anchor, flat, 0xFFFFFFFF, plateScale, false);
             }
         }
     }
