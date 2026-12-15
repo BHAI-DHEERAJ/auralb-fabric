@@ -116,7 +116,7 @@ public class Freecam extends Module {
         px = camPos.x; py = camPos.y; pz = camPos.z;
         ppx = px; ppy = py; ppz = pz;
         vx = 0; vy = 0; vz = 0;
-        currentSpeed = (float) travelSpeed.get();
+        currentSpeed = travelSpeed.getFloat();
         lastFrameTime = System.currentTimeMillis();
         pos = camPos;
         posNotNull = true;
@@ -130,7 +130,7 @@ public class Freecam extends Module {
             mc().player.setXRot(savedPlayerPitch);
             mc().player.setYHeadRot(savedPlayerYaw);
             mc().player.setYBodyRot(savedPlayerYaw);
-            mc().player.setCrouching(wasSneaking);
+            mc().player.setShiftKeyDown(wasSneaking);
             mc().player.setSprinting(false);
         }
         if (savedPerspective != null) {
@@ -144,15 +144,6 @@ public class Freecam extends Module {
         heldSprint = false;
         pos = null;
         posNotNull = false;
-    }
-
-    private void expandLoadedWorld() {
-        if (mc().options == null) return;
-        savedViewDistance = mc().options.renderDistance().get();
-        int target = Mth.clamp((int) Math.round(viewRange.get()), 2, 32);
-        if (target > savedViewDistance) {
-            mc().options.renderDistance().set(target);
-        }
     }
 
     private void expandLoadedWorld() {
@@ -183,10 +174,10 @@ public class Freecam extends Module {
         mc().player.setYHeadRot(savedPlayerYaw);
         mc().player.setYBodyRot(savedPlayerYaw);
         if (echoInput.get()) {
-            mc().player.setCrouching(heldSneak);
+            mc().player.setShiftKeyDown(heldSneak);
             mc().player.setSprinting(heldSprint);
         } else if (ghostCrouch.get() || wasSneaking) {
-            mc().player.setCrouching(ghostCrouch.get() || wasSneaking);
+            mc().player.setShiftKeyDown(ghostCrouch.get() || wasSneaking);
         }
 
         tickCameraView(1.0f);
