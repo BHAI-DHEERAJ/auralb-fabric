@@ -22,13 +22,17 @@ import net.minecraft.world.entity.player.Player;
  */
 public class TpMacro extends Module {
 
-    private final ModeSetting mode = add(new ModeSetting("Mode", "Tpa", "Tpa", "Tpahere"));
+    private final ModeSetting mode = add(new ModeSetting("Mode", "Tpa", "Tpa", "Tpahere", "TphereAll"));
     private final NumberSetting interval = add(new NumberSetting("Interval", 5.0, 1.0, 60.0, 0.5, "s"));
     private final NumberSetting range = add(new NumberSetting("Range", 64.0, 4.0, 256.0, 4.0, "m"));
     private final BoolSetting onlyWhenIdle = add(new BoolSetting("Only When Idle", true));
     private final BoolSetting announce = add(new BoolSetting("Announce", false));
 
     private long nextSendAt;
+
+    private final java.util.List<String> tphereNames = new java.util.ArrayList<>();
+    private int tphereIndex;
+    private long tphereCooldownUntil;
 
     public TpMacro() {
         super("TpMacro", "Sends /tpa or /tpahere to the nearest player on a timer.", Category.CLIENT);
@@ -47,6 +51,11 @@ public class TpMacro extends Module {
         if (mc().player.isDeadOrDying() || Freecam.isActive()) {
             return;
         }
+        if (mode.is("TphereAll")) {
+            handleTphereAll();
+            return;
+        }
+
         long now = System.currentTimeMillis();
         if (now < nextSendAt) {
             return;
@@ -68,6 +77,46 @@ public class TpMacro extends Module {
         mc().getConnection().sendCommand(command);
         if (announce.get()) {
             CommandManager.reply("TpMacro: /" + command);
+        }
+        nextSendAt = now + (long) (interval.get() * 1000.0);
+    }
+
+    private void handleTphereAll() {
+        if (mc().level == null || mc().getConnection() == null) return;
+        long now = System.currentTimeMillis();
+        if (now < nextSendAt) return;
+        if (now < tphereCooldownUntil) return;
+
+        // Stop sending when someone accepted (teleported to you).
+        for (Player other : mc().level.players()) {
+            if (other == mc().player || !other.isAlive()) continue;
+            if (mc().player.distanceTo(other) <= 6.0) {
+                tphereCooldownUntil = now + 10000L;
+                tphereNames.clear();
+                tphereIndex = 0;
+                CommandManager.reply("TpaMacro: accepted, pausing");
+                nextSendAt = now + (long) (interval.get() * 1000.0);
+                return;
+            }
+        }
+
+        if (tphereNames.isEmpty() || tphereIndex >= tphereNames.size()) {
+            tphereNames.clear();
+            for (Player other : mc().level.players()) {
+                if (other == mc().player || !other.isAlive()) continue;
+                String name = other.getGameProfile().name();
+                if (name != null && !name.isEmpty()) {
+                    tphereNames.add(name);
+                }
+            }
+            tphereIndex = 0;
+            if (tphereNames.isEmpty()) return;
+        }
+
+        String name = tphereNames.get(tphereIndex++);
+        mc().getConnection().sendCommand("tpahere " + name);
+        if (announce.get()) {
+            CommandManager.reply("TpaMacro: /tpahere " + name);
         }
         nextSendAt = now + (long) (interval.get() * 1000.0);
     }
