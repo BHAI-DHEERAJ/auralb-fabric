@@ -8,6 +8,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 public class Freecam extends Module {
@@ -45,6 +47,7 @@ public class Freecam extends Module {
     private boolean heldSneak;
     private boolean heldSprint;
     private int savedViewDistance;
+    private ResourceKey<Level> dimension;
 
     private boolean posNotNull;
     private Vec3 pos;
@@ -112,6 +115,7 @@ public class Freecam extends Module {
         pitch = mc().player.getXRot();
         previousYaw = yaw;
         previousPitch = pitch;
+        dimension = mc().level.dimension();
         Vec3 camPos = mc().player.getEyePosition();
         px = camPos.x; py = camPos.y; pz = camPos.z;
         ppx = px; ppy = py; ppz = pz;
@@ -168,6 +172,10 @@ public class Freecam extends Module {
     @Override
     public void onTick() {
         if (mc().player == null || mc().level == null) return;
+        if (dimension != null && !dimension.equals(mc().level.dimension())) {
+            setEnabled(false);
+            return;
+        }
 
         mc().player.setYRot(savedPlayerYaw);
         mc().player.setXRot(savedPlayerPitch);
