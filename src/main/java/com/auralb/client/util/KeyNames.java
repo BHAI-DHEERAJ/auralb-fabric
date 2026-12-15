@@ -65,8 +65,8 @@ public final class KeyNames {
         ALIASES.put("lalt", InputConstants.KEY_LALT);
         ALIASES.put("ralt", InputConstants.KEY_RALT);
         ALIASES.put("super", 343);
-        ALIASES.put("win", GLFW.GLFW_KEY_LEFT_SUPER);
-        ALIASES.put("meta", GLFW.GLFW_KEY_LEFT_SUPER);
+        ALIASES.put("win", 343);
+        ALIASES.put("meta", 343);
         ALIASES.put("caps", InputConstants.KEY_CAPSLOCK);
         ALIASES.put("capslock", InputConstants.KEY_CAPSLOCK);
         ALIASES.put("escape", InputConstants.KEY_ESCAPE);
