@@ -173,6 +173,8 @@ public class Freecam extends Module {
         mc().player.setXRot(savedPlayerPitch);
         mc().player.setYHeadRot(savedPlayerYaw);
         mc().player.setYBodyRot(savedPlayerYaw);
+        mc().player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        mc().player.fallDistance = 0.0f;
         if (echoInput.get()) {
             mc().player.setShiftKeyDown(heldSneak);
             mc().player.setSprinting(heldSprint);

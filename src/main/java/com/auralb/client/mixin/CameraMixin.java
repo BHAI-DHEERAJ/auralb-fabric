@@ -2,6 +2,7 @@ package com.auralb.client.mixin;
 
 import com.auralb.client.module.modules.Fov;
 import com.auralb.client.module.modules.Freecam;
+import com.auralb.client.module.modules.NoCameraClip;
 import com.auralb.client.module.modules.Zoom;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -98,6 +99,13 @@ public abstract class CameraMixin {
         entity.setYRot(auralb$savedYRot);
         entity.xRotO = auralb$savedXRotO;
         entity.yRotO = auralb$savedYRotO;
+    }
+
+    @Inject(method = "getMaxZoom", at = @At("HEAD"), cancellable = true)
+    private void auralb$noCameraClip(float partialTick, CallbackInfoReturnable<Float> cir) {
+        if (NoCameraClip.active()) {
+            cir.setReturnValue(1000.0f);
+        }
     }
 
     @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
