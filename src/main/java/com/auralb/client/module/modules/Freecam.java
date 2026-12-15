@@ -29,9 +29,9 @@ public class Freecam extends Module {
     private static final float MAX_FRAME_DELTA = 0.1f;
     private static final float MIN_FRAME_DELTA = 0.016f;
 
-    private final Vec3 currentPosition = new Vec3(0, 0, 0);
-    private final Vec3 previousPosition = new Vec3(0, 0, 0);
-    private final Vec3 velocity = new Vec3(0, 0, 0);
+    private double px, py, pz;
+    private double ppx, ppy, ppz;
+    private double vx, vy, vz;
     private float yaw;
     private float pitch;
     private float previousYaw;
@@ -39,7 +39,6 @@ public class Freecam extends Module {
     private float currentSpeed;
     private long lastFrameTime;
     private CameraType savedPerspective;
-    private boolean savedChunkCulling;
     private float savedPlayerYaw;
     private float savedPlayerPitch;
     private boolean wasSneaking;
@@ -47,8 +46,8 @@ public class Freecam extends Module {
     private boolean heldSprint;
     private int savedViewDistance;
 
+    private boolean posNotNull;
     private Vec3 pos;
-    private boolean activeFlag;
 
     public Freecam() {
         super("Freecam", "Fly a detached camera while your body stays frozen.", Category.RENDER);
@@ -57,7 +56,7 @@ public class Freecam extends Module {
     }
 
     public static Freecam active() {
-        return instance != null && instance.isEnabled() && instance.pos != null ? instance : null;
+        return instance != null && instance.isEnabled() && instance.posNotNull ? instance : null;
     }
 
     public static boolean isActive() {
@@ -65,14 +64,14 @@ public class Freecam extends Module {
     }
 
     public boolean isDriving() {
-        return pos != null;
+        return posNotNull;
     }
 
     public Vec3 renderPos(float partialTick) {
-        if (pos == null) return null;
-        double x = Mth.lerp(partialTick, previousPosition.x, currentPosition.x);
-        double y = Mth.lerp(partialTick, previousPosition.y, currentPosition.y);
-        double z = Mth.lerp(partialTick, previousPosition.z, currentPosition.z);
+        if (!posNotNull) return null;
+        double x = Mth.lerp(partialTick, ppx, px);
+        double y = Mth.lerp(partialTick, ppy, py);
+        double z = Mth.lerp(partialTick, ppz, pz);
         return new Vec3(x, y, z);
     }
 
@@ -100,15 +99,11 @@ public class Freecam extends Module {
     @Override
     public void onEnable() {
         instance = this;
-        activeFlag = true;
         if (mc().player == null || mc().level == null) {
             setEnabled(false);
             return;
         }
         savedPerspective = mc().options.getCameraType();
-        savedChunkCulling = mc().chunkCullingEnabled;
-        mc().chunkCullingEnabled = false;
-        expandLoadedWorld();
         savedPlayerYaw = mc().player.getYRot();
         savedPlayerPitch = mc().player.getXRot();
         wasSneaking = mc().player.isCrouching();
@@ -118,22 +113,18 @@ public class Freecam extends Module {
         previousYaw = yaw;
         previousPitch = pitch;
         Vec3 camPos = mc().player.getEyePosition();
-        currentPosition.x = camPos.x;
-        currentPosition.y = camPos.y;
-        currentPosition.z = camPos.z;
-        previousPosition.x = camPos.x;
-        previousPosition.y = camPos.y;
-        previousPosition.z = camPos.z;
-        velocity.x = 0; velocity.y = 0; velocity.z = 0;
+        px = camPos.x; py = camPos.y; pz = camPos.z;
+        ppx = px; ppy = py; ppz = pz;
+        vx = 0; vy = 0; vz = 0;
         currentSpeed = (float) travelSpeed.get();
         lastFrameTime = System.currentTimeMillis();
         pos = camPos;
+        posNotNull = true;
     }
 
     @Override
     public void onDisable() {
         instance = null;
-        activeFlag = false;
         if (mc().player != null) {
             mc().player.setYRot(savedPlayerYaw);
             mc().player.setXRot(savedPlayerPitch);
@@ -147,12 +138,21 @@ public class Freecam extends Module {
         } else {
             mc().options.setCameraType(CameraType.FIRST_PERSON);
         }
-        mc().chunkCullingEnabled = savedChunkCulling;
         restoreLoadedWorld();
-        velocity.x = 0; velocity.y = 0; velocity.z = 0;
+        vx = 0; vy = 0; vz = 0;
         heldSneak = false;
         heldSprint = false;
         pos = null;
+        posNotNull = false;
+    }
+
+    private void expandLoadedWorld() {
+        if (mc().options == null) return;
+        savedViewDistance = mc().options.renderDistance().get();
+        int target = Mth.clamp((int) Math.round(viewRange.get()), 2, 32);
+        if (target > savedViewDistance) {
+            mc().options.renderDistance().set(target);
+        }
     }
 
     private void expandLoadedWorld() {
@@ -178,7 +178,6 @@ public class Freecam extends Module {
     public void onTick() {
         if (mc().player == null || mc().level == null) return;
 
-        // keep body rotation fixed
         mc().player.setYRot(savedPlayerYaw);
         mc().player.setXRot(savedPlayerPitch);
         mc().player.setYHeadRot(savedPlayerYaw);
@@ -191,7 +190,7 @@ public class Freecam extends Module {
         }
 
         tickCameraView(1.0f);
-        pos = new Vec3(currentPosition.x, currentPosition.y, currentPosition.z);
+        pos = new Vec3(px, py, pz);
     }
 
     public void tickCameraView(float tickProgress) {
@@ -205,9 +204,7 @@ public class Freecam extends Module {
         delta = Math.min(delta, MAX_FRAME_DELTA);
         if (delta < MIN_FRAME_DELTA) delta = MIN_FRAME_DELTA;
 
-        previousPosition.x = currentPosition.x;
-        previousPosition.y = currentPosition.y;
-        previousPosition.z = currentPosition.z;
+        ppx = px; ppy = py; ppz = pz;
 
         float moveYaw = previousYaw + Mth.wrapDegrees(yaw - previousYaw) * tickProgress;
         double yawRad = Math.toRadians(moveYaw);
@@ -240,21 +237,17 @@ public class Freecam extends Module {
 
         if (smoothMotion.get()) {
             double blend = 1.0 - Math.pow(SMOOTH_BASE, delta);
-            velocity.x = Mth.lerp((float) blend, (float) velocity.x, (float) (moveX * 5.0));
-            velocity.y = Mth.lerp((float) blend, (float) velocity.y, (float) (moveY * 5.0));
-            velocity.z = Mth.lerp((float) blend, (float) velocity.z, (float) (moveZ * 5.0));
+            vx = Mth.lerp((float) blend, (float) vx, (float) (moveX * 5.0));
+            vy = Mth.lerp((float) blend, (float) vy, (float) (moveY * 5.0));
+            vz = Mth.lerp((float) blend, (float) vz, (float) (moveZ * 5.0));
         } else {
-            velocity.x = moveX * 5.0;
-            velocity.y = moveY * 5.0;
-            velocity.z = moveZ * 5.0;
+            vx = moveX * 5.0;
+            vy = moveY * 5.0;
+            vz = moveZ * 5.0;
         }
 
-        currentPosition.x += velocity.x * delta;
-        currentPosition.y += velocity.y * delta;
-        currentPosition.z += velocity.z * delta;
+        px += vx * delta;
+        py += vy * delta;
+        pz += vz * delta;
     }
-
-    // NumberSetting min/max access helpers
-    private double getMinSpeed() { return travelSpeed.getMinimum(); }
-    private double getMaxSpeed() { return travelSpeed.getMaximum(); }
 }
