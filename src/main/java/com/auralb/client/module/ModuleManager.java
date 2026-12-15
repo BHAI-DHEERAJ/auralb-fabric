@@ -31,6 +31,7 @@ import com.auralb.client.module.modules.TpMacro;
 import com.auralb.client.module.modules.AmethystBypass;
 import com.auralb.client.module.modules.BetterSusChunk;
 import com.auralb.client.module.modules.ChunkScanner;
+import com.auralb.client.module.modules.ChunkFinder;
 import com.auralb.client.module.modules.MediaBaseFinder;
 import com.auralb.client.module.modules.PlayerBypass;
 import com.auralb.client.module.modules.SusChunkFinder;
@@ -110,6 +111,7 @@ public final class ModuleManager {
         register(new AmethystBypass());
         register(new BetterSusChunk());
         register(new ChunkScanner());
+        register(new ChunkFinder());
         register(new MediaBaseFinder());
         register(new PlayerBypass());
         register(new SusChunkFinder());
