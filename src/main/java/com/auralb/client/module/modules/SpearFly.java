@@ -90,7 +90,7 @@ public class SpearFly extends Module {
 
     private boolean hungerTooLow() {
         return mc().player != null
-                && mc().player.getFoodData().getFoodLevel() <= (int) minHunger.get();
+                && mc().player.getFoodData().getFoodLevel() <= minHunger.getInt();
     }
 
     private int findSpearSlot() {
