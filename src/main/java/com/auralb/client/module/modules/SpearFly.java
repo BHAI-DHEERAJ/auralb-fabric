@@ -15,6 +15,8 @@ public class SpearFly extends Module {
     private static final int MIN_DURABILITY = 50;
 
     private final NumberSetting delay = add(new NumberSetting("Delay", 6.0, 1.0, 20.0, 1.0, "ticks"));
+    private final NumberSetting minHunger =
+            add(new NumberSetting("Min Hunger", 6.0, 0.0, 20.0, 1.0, "food"));
 
     private int cooldown;
 
@@ -28,12 +30,23 @@ public class SpearFly extends Module {
         if (findSpearSlot() == -1) {
             CommandManager.reply("SpearFly: no spear with Lunge in hotbar");
             setEnabled(false);
+            return;
+        }
+        if (hungerTooLow()) {
+            CommandManager.reply("SpearFly: hunger too low");
+            setEnabled(false);
         }
     }
 
     @Override
     public void onTick() {
         if (mc().player == null || mc().level == null || mc().gameMode == null) {
+            return;
+        }
+
+        if (hungerTooLow()) {
+            setEnabled(false);
+            CommandManager.reply("SpearFly: hunger too low");
             return;
         }
 
@@ -73,6 +86,11 @@ public class SpearFly extends Module {
         inv.setSelectedSlot(previousSlot);
 
         cooldown = (int) Math.round(delay.get());
+    }
+
+    private boolean hungerTooLow() {
+        return mc().player != null
+                && mc().player.getFoodData().getFoodLevel() <= (int) minHunger.get();
     }
 
     private int findSpearSlot() {
